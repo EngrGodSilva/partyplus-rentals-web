@@ -9,5 +9,5 @@ Official web platform, booking estimator, and AI customer-service assistant (**S
 - **Owner Operations Dashboard:** Local booking management and status tracking.
 
 ## Live Deployment
-- **Live Website:** `[Paste your .vercel.app URL here after deployment]`
+- **Live Website:** `https://partyplus-rentals-benin.vercel.app/`
 - **Documentation:** See [`PROMPTS.md`](./PROMPTS.md) for system architecture, AI image generation prompts, and chatbot instructions.
