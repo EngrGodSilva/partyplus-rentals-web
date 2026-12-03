@@ -91,10 +91,33 @@ async function forwardEnquiryToTelegram(submission: EnquirySubmission): Promise<
       }),
     });
 
-    if (!response.ok) return false;
-    const data = (await response.json().catch(() => null)) as { forwarded?: boolean } | null;
-    return data?.forwarded === true;
-  } catch {
+    const data = (await response.json().catch(() => null)) as {
+      ok?: boolean;
+      forwarded?: boolean;
+      reason?: string;
+      description?: string;
+    } | null;
+
+    if (response.ok && data?.forwarded === true) {
+      console.log('Telegram sendMessage response:', {
+        ok: data.ok ?? true,
+        description: data.description ?? 'Forwarded to Telegram',
+      });
+      return true;
+    }
+
+    console.error('Telegram sendMessage error:', {
+      ok: data?.ok ?? false,
+      status: response.status,
+      reason: data?.reason ?? 'delivery_failed',
+      description: data?.description ?? `HTTP ${response.status}`,
+    });
+    return false;
+  } catch (err) {
+    console.error('Telegram sendMessage network error:', {
+      ok: false,
+      description: err instanceof Error ? err.message : 'Network request failed',
+    });
     return false;
   }
 }
