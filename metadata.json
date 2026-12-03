@@ -1,0 +1,6 @@
+{
+  "name": "PartyPlus Rentals",
+  "description": "Reliable event chairs, heavy-duty canopies, banquet tables, and soundproof generators delivered across Benin City, Edo State—managed directly by Mr. Ehi Osayande.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
