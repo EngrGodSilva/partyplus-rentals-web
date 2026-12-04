@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import {
   ArrowLeft,
@@ -7,15 +7,24 @@ import {
   Clock,
   Download,
   FileText,
+  Loader2,
   Lock,
+  MapPin,
+  MessageCircle,
   Minus,
   Package,
+  Phone,
   Plus,
+  RefreshCw,
   RotateCcw,
+  Save,
   Search,
+  SlidersHorizontal,
   Truck,
 } from 'lucide-react';
 import {
+  ORDER_STATUS_OPTIONS,
+  buildCustomerWhatsAppQuoteUrl,
   exportEnquiriesToCsv,
   formatNaira,
   formatShortDate,
@@ -29,7 +38,10 @@ import { DispatchDrawer } from './DispatchDrawer';
 interface OwnerDashboardProps {
   enquiries: EnquiryRecord[];
   inventory: InventoryItem[];
-  onUpdateEnquiry: (updated: EnquiryRecord) => void;
+  isLoadingBookings?: boolean;
+  syncError?: string;
+  onRefreshBookings?: () => Promise<void> | void;
+  onUpdateEnquiry: (updated: EnquiryRecord) => Promise<void> | void;
   onAdjustInventory: (itemId: string, deltaAllocated: number) => void;
   onResetInventory: () => void;
   onReturnToWebsite: () => void;
@@ -41,11 +53,11 @@ type DashboardTab = 'enquiries' | 'stock';
 
 const FILTER_TABS: { id: FilterOption; label: string }[] = [
   { id: 'All', label: 'All' },
-  { id: 'Urgent', label: 'URGENT 48H' },
-  { id: 'New', label: 'New' },
+  { id: 'Pending Review', label: 'Pending Review' },
   { id: 'Quoted', label: 'Quoted' },
   { id: 'Confirmed', label: 'Confirmed' },
   { id: 'Completed', label: 'Completed' },
+  { id: 'Urgent', label: 'URGENT 48H' },
 ];
 
 function StatusPill({ status }: { status: OrderStatus }) {
@@ -79,14 +91,251 @@ function StatusPill({ status }: { status: OrderStatus }) {
   return (
     <span className="inline-flex items-center gap-1.5 rounded-full border border-[#1E1D1B]/20 bg-white px-2.5 py-1 text-xs font-semibold text-[#1E1D1B] whitespace-nowrap">
       <Clock className="h-3.5 w-3.5 shrink-0 text-[#D9421E]" aria-hidden="true" />
-      <span>New</span>
+      <span>Pending Review</span>
     </span>
+  );
+}
+
+interface BookingCardEditorProps {
+  record: EnquiryRecord;
+  onSave: (updated: EnquiryRecord) => Promise<void> | void;
+  onOpenDrawer: (id: string) => void;
+}
+
+function BookingCardEditor({ record, onSave, onOpenDrawer }: BookingCardEditorProps) {
+  const [quoteAmountNgn, setQuoteAmountNgn] = useState(record.quoteAmountNgn);
+  const [status, setStatus] = useState<OrderStatus>(record.status);
+  const [dispatchNotes, setDispatchNotes] = useState(record.dispatchNotes);
+  const [saving, setSaving] = useState(false);
+  const [savedFeedback, setSavedFeedback] = useState(false);
+
+  useEffect(() => {
+    setQuoteAmountNgn(record.quoteAmountNgn);
+    setStatus(record.status);
+    setDispatchNotes(record.dispatchNotes);
+  }, [record.id, record.quoteAmountNgn, record.status, record.dispatchNotes]);
+
+  const draftRecord: EnquiryRecord = {
+    ...record,
+    quoteAmountNgn: quoteAmountNgn.replace(/[^\d]/g, ''),
+    status,
+    dispatchNotes: dispatchNotes.trim(),
+  };
+
+  const hasUnsavedChanges =
+    draftRecord.quoteAmountNgn !== record.quoteAmountNgn ||
+    draftRecord.status !== record.status ||
+    draftRecord.dispatchNotes !== record.dispatchNotes.trim();
+
+  const handlePublish = async () => {
+    if (saving) return;
+    setSaving(true);
+    try {
+      await onSave(draftRecord);
+      setSavedFeedback(true);
+      window.setTimeout(() => setSavedFeedback(false), 2400);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <article
+      className={`p-5 sm:p-6 transition-colors ${
+        record.isUrgent && status !== 'Completed' ? 'bg-[#FDF1ED]/45' : 'bg-white'
+      }`}
+    >
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-12 lg:gap-8">
+        {/* Left Column: Customer, Event & Requested Equipment */}
+        <div className="space-y-3.5 lg:col-span-5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="rounded-sm bg-[#F4EFE8] px-2.5 py-1 font-mono text-xs font-bold tracking-wider text-[#181715] tabular-nums">
+              {record.id}
+            </span>
+
+            <div className="flex flex-wrap items-center gap-1.5">
+              {record.isUrgent && status !== 'Completed' && (
+                <span className="inline-flex items-center rounded-full bg-[#D9421E] px-2.5 py-1 text-[11px] font-bold tracking-wide text-[#FAF7F2] uppercase whitespace-nowrap">
+                  URGENT 48H
+                </span>
+              )}
+              <StatusPill status={status} />
+            </div>
+          </div>
+
+          <div>
+            <h2 className="font-serif text-lg font-semibold text-[#181715] sm:text-xl">
+              {record.fullName}
+            </h2>
+            <div className="mt-1.5 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs font-medium text-[#5C5852]">
+              <span className="inline-flex items-center gap-1.5 tabular-nums">
+                <Phone className="h-3.5 w-3.5 text-[#D9421E]" aria-hidden="true" />
+                <span>{record.phone}</span>
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <MapPin className="h-3.5 w-3.5 text-[#D9421E]" aria-hidden="true" />
+                <span>{record.deliveryArea}, Benin City</span>
+              </span>
+            </div>
+            <p className="mt-1 text-xs font-semibold text-[#181715] tabular-nums">
+              Event Date: {formatShortDate(record.eventDate)}
+            </p>
+          </div>
+
+          <div className="rounded-lg border border-[#1E1D1B]/10 bg-[#FAF7F2] p-3.5 text-xs">
+            <p className="font-semibold tracking-wider text-[#5C5852] uppercase">
+              Requested Equipment
+            </p>
+            <p className="mt-1 text-sm font-medium text-[#181715]">
+              {record.equipment.length > 0
+                ? record.equipment.join(' · ')
+                : record.equipmentDetailsText || 'General enquiry'}
+            </p>
+            {record.notes && (
+              <p className="mt-2 whitespace-pre-line border-t border-[#1E1D1B]/10 pt-2 leading-relaxed text-[#5C5852]">
+                {record.notes}
+              </p>
+            )}
+          </div>
+        </div>
+
+        {/* Right Column: Inline Quote, Owner Note, Status & Actions */}
+        <div className="space-y-4 lg:col-span-7">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            {/* Quoted Price (₦) */}
+            <div>
+              <div className="flex items-baseline justify-between gap-2">
+                <label
+                  htmlFor={`quote-${record.id}`}
+                  className="block text-xs font-semibold tracking-wider text-[#5C5852] uppercase"
+                >
+                  Quoted Price (₦)
+                </label>
+                {quoteAmountNgn && (
+                  <span className="font-mono text-xs font-semibold text-[#181715] tabular-nums">
+                    {formatNaira(quoteAmountNgn)}
+                  </span>
+                )}
+              </div>
+              <div className="relative mt-1.5">
+                <span
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3 font-mono text-sm font-semibold text-[#5C5852]"
+                >
+                  ₦
+                </span>
+                <input
+                  id={`quote-${record.id}`}
+                  type="text"
+                  inputMode="numeric"
+                  placeholder="e.g. 285000"
+                  value={quoteAmountNgn}
+                  onChange={(e) => setQuoteAmountNgn(e.target.value.replace(/[^\d]/g, ''))}
+                  className="block min-h-[44px] w-full rounded-md border border-[#1E1D1B]/20 bg-white py-2 pl-7 pr-3 font-mono text-sm text-[#1E1D1B] tabular-nums placeholder:font-sans placeholder:text-[#5C5852]/55 focus:border-[#181715] focus:outline-none focus:ring-2 focus:ring-[#D9421E]/25"
+                />
+              </div>
+            </div>
+
+            {/* Status Dropdown */}
+            <div>
+              <label
+                htmlFor={`status-${record.id}`}
+                className="block text-xs font-semibold tracking-wider text-[#5C5852] uppercase"
+              >
+                Status
+              </label>
+              <select
+                id={`status-${record.id}`}
+                value={status}
+                onChange={(e) => setStatus(e.target.value as OrderStatus)}
+                className="mt-1.5 block min-h-[44px] w-full rounded-md border border-[#1E1D1B]/20 bg-white px-3 py-2 text-sm font-medium text-[#1E1D1B] focus:border-[#181715] focus:outline-none focus:ring-2 focus:ring-[#D9421E]/25"
+              >
+                {ORDER_STATUS_OPTIONS.map((option) => (
+                  <option key={option} value={option}>
+                    {option}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+
+          {/* Owner Note / Confirmed Delivery Window */}
+          <div>
+            <label
+              htmlFor={`note-${record.id}`}
+              className="block text-xs font-semibold tracking-wider text-[#5C5852] uppercase"
+            >
+              Owner Note / Confirmed Delivery Window
+            </label>
+            <textarea
+              id={`note-${record.id}`}
+              rows={2}
+              placeholder="Share itemized Naira notes or confirmed delivery window after checking with dispatch driver..."
+              value={dispatchNotes}
+              onChange={(e) => setDispatchNotes(e.target.value)}
+              className="mt-1.5 block w-full rounded-md border border-[#1E1D1B]/20 bg-white px-3 py-2 text-sm leading-relaxed text-[#1E1D1B] placeholder:text-[#5C5852]/55 focus:border-[#181715] focus:outline-none focus:ring-2 focus:ring-[#D9421E]/25"
+            />
+          </div>
+
+          {/* Action Row */}
+          <div className="flex flex-col gap-2.5 pt-1 sm:flex-row sm:flex-wrap sm:items-center">
+            <button
+              type="button"
+              onClick={() => void handlePublish()}
+              disabled={saving}
+              className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-2 rounded-md bg-[#D9421E] px-4 py-2 text-xs sm:text-sm font-semibold text-[#FAF7F2] hover:bg-[#C43616] disabled:opacity-75 transition-colors whitespace-nowrap cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#181715]"
+            >
+              {saving ? (
+                <>
+                  <Loader2 className="h-4 w-4 animate-spin shrink-0" aria-hidden="true" />
+                  <span>Publishing…</span>
+                </>
+              ) : savedFeedback ? (
+                <>
+                  <Check className="h-4 w-4 shrink-0" aria-hidden="true" />
+                  <span>Published</span>
+                </>
+              ) : (
+                <>
+                  <Save className="h-4 w-4 shrink-0" aria-hidden="true" />
+                  <span>
+                    {hasUnsavedChanges ? 'Save & Publish Update *' : 'Save & Publish Update'}
+                  </span>
+                </>
+              )}
+            </button>
+
+            <a
+              href={buildCustomerWhatsAppQuoteUrl(draftRecord)}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-2 rounded-md border border-[#181715] bg-[#181715] px-4 py-2 text-xs sm:text-sm font-semibold text-[#FAF7F2] hover:bg-[#2B2825] transition-colors whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#D9421E]"
+            >
+              <MessageCircle className="h-4 w-4 shrink-0 text-[#E85A34]" aria-hidden="true" />
+              <span>Send Quote via WhatsApp</span>
+            </a>
+
+            <button
+              type="button"
+              onClick={() => onOpenDrawer(record.id)}
+              className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-md border border-[#1E1D1B]/20 bg-white px-3.5 py-2 text-xs font-semibold text-[#181715] hover:border-[#181715] hover:bg-[#F4EFE8] transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#D9421E]"
+            >
+              <SlidersHorizontal className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+              <span>Details</span>
+            </button>
+          </div>
+        </div>
+      </div>
+    </article>
   );
 }
 
 export function OwnerDashboard({
   enquiries,
   inventory,
+  isLoadingBookings = false,
+  syncError = '',
+  onRefreshBookings,
   onUpdateEnquiry,
   onAdjustInventory,
   onResetInventory,
@@ -106,7 +355,7 @@ export function OwnerDashboard({
 
   const kpis = useMemo(() => {
     const total = enquiries.length;
-    const pendingQuotes = enquiries.filter((item) => item.status === 'New').length;
+    const pendingQuotes = enquiries.filter((item) => item.status === 'Pending Review').length;
     const confirmedBookings = enquiries.filter((item) => item.status === 'Confirmed').length;
     const urgentRequests = enquiries.filter(
       (item) => item.isUrgent && item.status !== 'Completed'
@@ -138,6 +387,7 @@ export function OwnerDashboard({
         record.phone,
         record.deliveryArea,
         record.equipment.join(' '),
+        record.equipmentDetailsText || '',
         record.notes,
         record.dispatchNotes,
         record.status,
@@ -184,6 +434,21 @@ export function OwnerDashboard({
           </div>
 
           <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+            {onRefreshBookings && (
+              <button
+                type="button"
+                onClick={() => void onRefreshBookings()}
+                disabled={isLoadingBookings}
+                className="inline-flex min-h-[40px] items-center justify-center gap-2 rounded-md border border-white/25 px-3.5 py-2 text-xs sm:text-sm font-medium text-[#FAF7F2] hover:bg-white/10 disabled:opacity-65 transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#E85A34]"
+              >
+                <RefreshCw
+                  className={`h-4 w-4 shrink-0 ${isLoadingBookings ? 'animate-spin' : ''}`}
+                  aria-hidden="true"
+                />
+                <span>{isLoadingBookings ? 'Refreshing…' : 'Refresh'}</span>
+              </button>
+            )}
+
             <button
               type="button"
               onClick={handleExportCsv}
@@ -225,6 +490,12 @@ export function OwnerDashboard({
       </header>
 
       <main className="mx-auto max-w-7xl space-y-8 px-4 py-8 pb-28 sm:px-6 lg:px-8 lg:py-10">
+        {syncError && (
+          <div className="rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 text-xs text-amber-900">
+            Using browser backup storage because cloud sync encountered an issue ({syncError}).
+          </div>
+        )}
+
         {/* Zone 1: Top 4 Essential KPI Cards — Spacious & Uncluttered */}
         <section aria-label="Operations summary metrics">
           <div className="grid grid-cols-2 gap-4 lg:grid-cols-4 lg:gap-6">
@@ -318,7 +589,7 @@ export function OwnerDashboard({
           </p>
         </div>
 
-        {/* Zone 2: Spacious Enquiries Table OR Tabbed Stock Overview */}
+        {/* Zone 2: Live Enquiries List OR Tabbed Stock Overview */}
         <AnimatePresence mode="wait">
           {activeTab === 'enquiries' ? (
             <motion.section
@@ -340,19 +611,38 @@ export function OwnerDashboard({
                     Live Enquiries
                   </h1>
 
-                  <div className="relative w-full sm:w-72">
-                    <Search
-                      className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#5C5852]"
-                      aria-hidden="true"
-                    />
-                    <input
-                      type="search"
-                      value={searchQuery}
-                      onChange={(e) => setSearchQuery(e.target.value)}
-                      placeholder="Search client, phone, area…"
-                      aria-label="Search enquiries"
-                      className="min-h-[42px] w-full rounded-md border border-[#1E1D1B]/18 bg-white py-2 pl-9 pr-3.5 text-sm text-[#1E1D1B] placeholder:text-[#5C5852]/65 focus:border-[#181715] focus:outline-none focus:ring-2 focus:ring-[#D9421E]/25"
-                    />
+                  <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center">
+                    <div className="relative w-full sm:w-72">
+                      <Search
+                        className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#5C5852]"
+                        aria-hidden="true"
+                      />
+                      <input
+                        type="search"
+                        value={searchQuery}
+                        onChange={(e) => setSearchQuery(e.target.value)}
+                        placeholder="Search ref code, client, area…"
+                        aria-label="Search enquiries"
+                        className="min-h-[42px] w-full rounded-md border border-[#1E1D1B]/18 bg-white py-2 pl-9 pr-3.5 text-sm text-[#1E1D1B] placeholder:text-[#5C5852]/65 focus:border-[#181715] focus:outline-none focus:ring-2 focus:ring-[#D9421E]/25"
+                      />
+                    </div>
+
+                    {onRefreshBookings && (
+                      <button
+                        type="button"
+                        onClick={() => void onRefreshBookings()}
+                        disabled={isLoadingBookings}
+                        className="inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-md border border-[#1E1D1B]/20 bg-white px-3.5 py-2 text-xs font-semibold text-[#181715] hover:border-[#181715] hover:bg-[#F4EFE8] disabled:opacity-65 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                      >
+                        <RefreshCw
+                          className={`h-3.5 w-3.5 shrink-0 ${
+                            isLoadingBookings ? 'animate-spin text-[#D9421E]' : ''
+                          }`}
+                          aria-hidden="true"
+                        />
+                        <span>{isLoadingBookings ? 'Syncing…' : 'Refresh'}</span>
+                      </button>
+                    )}
                   </div>
                 </div>
 
@@ -382,7 +672,17 @@ export function OwnerDashboard({
                 </div>
               </div>
 
-              {filteredEnquiries.length === 0 ? (
+              {isLoadingBookings && enquiries.length === 0 ? (
+                <div className="px-6 py-14 text-center">
+                  <Loader2
+                    className="mx-auto h-6 w-6 animate-spin text-[#D9421E]"
+                    aria-hidden="true"
+                  />
+                  <p className="mt-3 text-sm font-medium text-[#181715]">
+                    Loading live bookings…
+                  </p>
+                </div>
+              ) : filteredEnquiries.length === 0 ? (
                 <div className="px-6 py-14 text-center">
                   <p className="font-serif text-lg font-semibold text-[#181715]">
                     No matching enquiries found
@@ -402,160 +702,16 @@ export function OwnerDashboard({
                   </button>
                 </div>
               ) : (
-                <>
-                  {/* Spacious Desktop Table — Primary Columns Only */}
-                  <div className="hidden overflow-x-auto md:block">
-                    <table className="w-full border-collapse text-left text-sm">
-                      <thead>
-                        <tr className="border-b border-[#1E1D1B]/10 bg-[#FAF7F2]/50 text-[11px] font-semibold tracking-[0.12em] text-[#5C5852] uppercase">
-                          <th scope="col" className="py-3.5 pl-6 pr-4">
-                            Customer &amp; Phone
-                          </th>
-                          <th scope="col" className="px-4 py-3.5 whitespace-nowrap">
-                            Event Date &amp; Benin City Area
-                          </th>
-                          <th scope="col" className="px-4 py-3.5">
-                            Equipment Summary
-                          </th>
-                          <th scope="col" className="px-4 py-3.5 whitespace-nowrap">
-                            Priority / Status
-                          </th>
-                          <th scope="col" className="py-3.5 pl-4 pr-6 text-right">
-                            Action
-                          </th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-[#1E1D1B]/10">
-                        {filteredEnquiries.map((record) => (
-                          <tr
-                            key={record.id}
-                            className={`align-middle transition-colors duration-150 hover:bg-[#FAF7F2]/80 ${
-                              record.isUrgent && record.status !== 'Completed'
-                                ? 'bg-[#FDF1ED]/45'
-                                : 'bg-white'
-                            }`}
-                          >
-                            <td className="py-4 pl-6 pr-4">
-                              <p className="font-semibold text-[#181715]">{record.fullName}</p>
-                              <p className="mt-0.5 text-xs text-[#5C5852] tabular-nums">
-                                {record.phone}
-                              </p>
-                            </td>
-
-                            <td className="px-4 py-4 whitespace-nowrap">
-                              <p className="font-medium text-[#181715] tabular-nums">
-                                {formatShortDate(record.eventDate)}
-                              </p>
-                              <p className="mt-0.5 text-xs text-[#5C5852]">{record.deliveryArea}</p>
-                            </td>
-
-                            <td className="max-w-[260px] px-4 py-4">
-                              <p className="truncate text-sm font-medium text-[#1E1D1B]">
-                                {record.equipment.length > 0
-                                  ? record.equipment.join(' · ')
-                                  : 'General enquiry'}
-                              </p>
-                              {record.quoteAmountNgn && (
-                                <p className="mt-0.5 font-mono text-xs font-semibold text-[#181715] tabular-nums">
-                                  Quote: {formatNaira(record.quoteAmountNgn)}
-                                </p>
-                              )}
-                            </td>
-
-                            <td className="px-4 py-4 whitespace-nowrap">
-                              <div className="flex flex-wrap items-center gap-1.5">
-                                {record.isUrgent && record.status !== 'Completed' && (
-                                  <span className="inline-flex items-center rounded-full bg-[#D9421E] px-2.5 py-1 text-[11px] font-bold tracking-wide text-[#FAF7F2] uppercase whitespace-nowrap">
-                                    URGENT 48H
-                                  </span>
-                                )}
-                                <StatusPill status={record.status} />
-                              </div>
-                            </td>
-
-                            <td className="py-4 pl-4 pr-6 text-right whitespace-nowrap">
-                              <button
-                                type="button"
-                                onClick={() => setSelectedId(record.id)}
-                                className="inline-flex min-h-[38px] items-center justify-center rounded-md border border-[#181715] bg-white px-4 py-1.5 text-xs font-semibold text-[#181715] hover:bg-[#F4EFE8] transition-colors whitespace-nowrap cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#D9421E]"
-                              >
-                                Manage
-                              </button>
-                            </td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
-
-                  {/* Mobile Clean Cards (375px-friendly) */}
-                  <div className="divide-y divide-[#1E1D1B]/10 md:hidden">
-                    {filteredEnquiries.map((record) => (
-                      <article
-                        key={record.id}
-                        className={`p-5 ${
-                          record.isUrgent && record.status !== 'Completed'
-                            ? 'bg-[#FDF1ED]/55'
-                            : 'bg-white'
-                        }`}
-                      >
-                        <div className="flex flex-wrap items-start justify-between gap-2">
-                          <div>
-                            <h2 className="font-serif text-lg font-semibold text-[#181715]">
-                              {record.fullName}
-                            </h2>
-                            <p className="mt-0.5 text-xs text-[#5C5852] tabular-nums">
-                              {record.phone}
-                            </p>
-                          </div>
-
-                          <div className="flex flex-wrap items-center gap-1.5">
-                            {record.isUrgent && record.status !== 'Completed' && (
-                              <span className="inline-flex items-center rounded-full bg-[#D9421E] px-2 py-0.5 text-[10px] font-bold tracking-wide text-[#FAF7F2] uppercase">
-                                URGENT 48H
-                              </span>
-                            )}
-                            <StatusPill status={record.status} />
-                          </div>
-                        </div>
-
-                        <div className="mt-3.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-[#5C5852]">
-                          <span className="font-semibold text-[#181715] tabular-nums">
-                            {formatShortDate(record.eventDate)}
-                          </span>
-                          <span aria-hidden="true" className="text-[#D9421E]">
-                            ·
-                          </span>
-                          <span className="font-medium text-[#181715]">{record.deliveryArea}</span>
-                          {record.quoteAmountNgn && (
-                            <>
-                              <span aria-hidden="true" className="text-[#D9421E]">
-                                ·
-                              </span>
-                              <span className="font-mono font-semibold text-[#181715] tabular-nums">
-                                {formatNaira(record.quoteAmountNgn)}
-                              </span>
-                            </>
-                          )}
-                        </div>
-
-                        <p className="mt-2 text-xs leading-relaxed text-[#5C5852]">
-                          {record.equipment.join(' · ')}
-                        </p>
-
-                        <div className="mt-4">
-                          <button
-                            type="button"
-                            onClick={() => setSelectedId(record.id)}
-                            className="inline-flex min-h-[44px] w-full items-center justify-center rounded-md border border-[#181715] bg-white px-4 py-2 text-sm font-semibold text-[#181715] hover:bg-[#F4EFE8] transition-colors cursor-pointer"
-                          >
-                            Manage
-                          </button>
-                        </div>
-                      </article>
-                    ))}
-                  </div>
-                </>
+                <div className="divide-y divide-[#1E1D1B]/12">
+                  {filteredEnquiries.map((record) => (
+                    <BookingCardEditor
+                      key={record.id}
+                      record={record}
+                      onSave={onUpdateEnquiry}
+                      onOpenDrawer={setSelectedId}
+                    />
+                  ))}
+                </div>
               )}
             </motion.section>
           ) : (

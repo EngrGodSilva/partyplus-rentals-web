@@ -8,6 +8,7 @@ interface NavbarProps {
   activePage: PageId;
   onNavigate: (page: PageId) => void;
   onOpenEnquiry: () => void;
+  onOpenTrackBooking: () => void;
 }
 
 const NAV_ITEMS: { id: PageId; label: string }[] = [
@@ -19,7 +20,12 @@ const NAV_ITEMS: { id: PageId; label: string }[] = [
   { id: 'faq', label: 'FAQ' },
 ];
 
-export function Navbar({ activePage, onNavigate, onOpenEnquiry }: NavbarProps) {
+export function Navbar({
+  activePage,
+  onNavigate,
+  onOpenEnquiry,
+  onOpenTrackBooking,
+}: NavbarProps) {
   const [isScrolled, setIsScrolled] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
@@ -51,6 +57,11 @@ export function Navbar({ activePage, onNavigate, onOpenEnquiry }: NavbarProps) {
   const handleMobileEnquire = () => {
     setMobileMenuOpen(false);
     onOpenEnquiry();
+  };
+
+  const handleMobileTrackBooking = () => {
+    setMobileMenuOpen(false);
+    onOpenTrackBooking();
   };
 
   const useTransparentOverHero = activePage === 'home' && !isScrolled && !mobileMenuOpen;
@@ -107,7 +118,15 @@ export function Navbar({ activePage, onNavigate, onOpenEnquiry }: NavbarProps) {
           })}
         </nav>
 
-        <div className="flex items-center gap-3 shrink-0">
+        <div className="flex items-center gap-2.5 shrink-0">
+          <button
+            type="button"
+            onClick={onOpenTrackBooking}
+            className="hidden lg:inline-flex min-h-[42px] items-center justify-center rounded-md border border-white/25 px-4 py-2 text-sm font-medium text-[#FAF7F2] hover:border-[#FAF7F2] hover:bg-white/10 transition-all duration-200 whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#E85A34]"
+          >
+            Track My Booking
+          </button>
+
           <button
             type="button"
             onClick={onOpenEnquiry}
@@ -165,13 +184,20 @@ export function Navbar({ activePage, onNavigate, onOpenEnquiry }: NavbarProps) {
                 );
               })}
             </nav>
-            <div className="mt-5">
+            <div className="mt-5 flex flex-col gap-2.5">
               <button
                 type="button"
                 onClick={handleMobileEnquire}
                 className="flex min-h-[48px] w-full items-center justify-center rounded-md bg-[#D9421E] px-5 py-3 text-sm font-semibold text-[#FAF7F2] hover:bg-[#C43616] transition-colors cursor-pointer"
               >
                 Enquire / Book Now
+              </button>
+              <button
+                type="button"
+                onClick={handleMobileTrackBooking}
+                className="flex min-h-[46px] w-full items-center justify-center rounded-md border border-white/25 px-5 py-2.5 text-sm font-medium text-[#FAF7F2] hover:bg-white/10 transition-colors cursor-pointer"
+              >
+                Track My Booking
               </button>
             </div>
           </motion.div>

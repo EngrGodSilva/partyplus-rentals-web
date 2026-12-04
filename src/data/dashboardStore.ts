@@ -1,16 +1,21 @@
-import type { DeliveryAreaOption, EquipmentOption } from './partyplus';
+import { supabase } from '../lib/supabase';
+import {
+  EQUIPMENT_OPTIONS,
+  type DeliveryAreaOption,
+  type EquipmentOption,
+} from './partyplus';
 
-export type OrderStatus = 'New' | 'Quoted' | 'Confirmed' | 'Completed';
+export type OrderStatus = 'Pending Review' | 'Quoted' | 'Confirmed' | 'Completed';
 
 export const ORDER_STATUS_OPTIONS: OrderStatus[] = [
-  'New',
+  'Pending Review',
   'Quoted',
   'Confirmed',
   'Completed',
 ];
 
 export interface EnquiryRecord {
-  id: string;
+  id: string; // Reference code e.g. PP-MX7PGC9Y
   submittedAt: string;
   fullName: string;
   phone: string;
@@ -18,6 +23,7 @@ export interface EnquiryRecord {
   eventDate: string;
   deliveryArea: DeliveryAreaOption;
   equipment: EquipmentOption[];
+  equipmentDetailsText?: string;
   notes: string;
   isUrgent: boolean;
   status: OrderStatus;
@@ -35,9 +41,91 @@ export interface InventoryItem {
   yardNote: string;
 }
 
+export interface SupabaseBookingRow {
+  id?: string;
+  created_at?: string;
+  reference_code: string;
+  customer_name: string;
+  customer_phone: string;
+  customer_email?: string | null;
+  event_date: string;
+  delivery_area: string;
+  equipment_details: string;
+  is_urgent: boolean;
+  status: string;
+  quoted_price?: number | string | null;
+  owner_note?: string | null;
+}
+
 export const ENQUIRIES_STORAGE_KEY = 'partyplus_enquiries';
 export const INVENTORY_STORAGE_KEY = 'partyplus_inventory';
 export const OWNER_DEMO_PIN = '2026';
+
+export function generateReferenceCode(): string {
+  const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  let suffix = '';
+
+  if (typeof crypto !== 'undefined' && typeof crypto.getRandomValues === 'function') {
+    const bytes = new Uint8Array(8);
+    crypto.getRandomValues(bytes);
+    for (let i = 0; i < 8; i += 1) {
+      suffix += alphabet[bytes[i] % alphabet.length];
+    }
+  } else {
+    for (let i = 0; i < 8; i += 1) {
+      suffix += alphabet[Math.floor(Math.random() * alphabet.length)];
+    }
+  }
+
+  return `PP-${suffix}`;
+}
+
+export function formatEquipmentDetailsForDb(
+  equipment: EquipmentOption[],
+  notes: string
+): string {
+  const selected = equipment.length > 0 ? equipment.join(', ') : 'General event equipment';
+  const trimmedNotes = notes.trim();
+  if (!trimmedNotes) {
+    return selected;
+  }
+  return `${selected}\n\nQuantities & Notes:\n${trimmedNotes}`;
+}
+
+function parseEquipmentDetailsFromDb(rawDetails: string): {
+  equipment: EquipmentOption[];
+  notes: string;
+  equipmentDetailsText: string;
+} {
+  const trimmed = (rawDetails || '').trim();
+  if (!trimmed) {
+    return { equipment: [], notes: '', equipmentDetailsText: '' };
+  }
+
+  const marker = '\n\nQuantities & Notes:\n';
+  let equipmentPart = trimmed;
+  let notesPart = '';
+
+  const markerIndex = trimmed.indexOf(marker);
+  if (markerIndex !== -1) {
+    equipmentPart = trimmed.slice(0, markerIndex).trim();
+    notesPart = trimmed.slice(markerIndex + marker.length).trim();
+  }
+
+  const matchedEquipment = EQUIPMENT_OPTIONS.filter((opt) =>
+    equipmentPart.toLowerCase().includes(opt.toLowerCase())
+  );
+
+  if (markerIndex === -1 && matchedEquipment.length === 0) {
+    notesPart = trimmed;
+  }
+
+  return {
+    equipment: matchedEquipment,
+    notes: notesPart,
+    equipmentDetailsText: trimmed,
+  };
+}
 
 function getRelativeIsoDate(daysFromToday: number): string {
   const date = new Date();
@@ -52,7 +140,7 @@ export function getSeedEnquiries(): EnquiryRecord[] {
   const now = Date.now();
   return [
     {
-      id: 'PP-BC2601',
+      id: 'PP-BC2601AD',
       submittedAt: new Date(now - 1000 * 60 * 55).toISOString(),
       fullName: 'Mrs. Adesuwa Omoregie',
       phone: '0803 412 8891',
@@ -63,12 +151,12 @@ export function getSeedEnquiries(): EnquiryRecord[] {
       notes:
         'Urgent next-day family thanksgiving near Aduwawa Junction — 120 plastic chairs, 3 heavy-duty canopies, and 12 tables.',
       isUrgent: true,
-      status: 'New',
+      status: 'Pending Review',
       quoteAmountNgn: '',
       dispatchNotes: '',
     },
     {
-      id: 'PP-BC2602',
+      id: 'PP-BC2602GR',
       submittedAt: new Date(now - 1000 * 60 * 60 * 14).toISOString(),
       fullName: 'Engr. Osagie Igbinedion',
       phone: '0809 774 3102',
@@ -87,10 +175,10 @@ export function getSeedEnquiries(): EnquiryRecord[] {
       status: 'Confirmed',
       quoteAmountNgn: '685000',
       dispatchNotes:
-        'Confirmed through driver coordination: Truck 1 + generator trailer cleared for estate gate entry. Offloading and post-reception pickup schedule agreed directly with host.',
+        'Confirmed after checking with dispatch driver: Truck 1 + generator trailer cleared for estate gate entry. Delivery & pickup schedule agreed directly with host.',
     },
     {
-      id: 'PP-BC2603',
+      id: 'PP-BC2603UG',
       submittedAt: new Date(now - 1000 * 60 * 60 * 28).toISOString(),
       fullName: 'Pastor Monday Ekhator',
       phone: '0805 620 4418',
@@ -104,7 +192,7 @@ export function getSeedEnquiries(): EnquiryRecord[] {
       status: 'Quoted',
       quoteAmountNgn: '340000',
       dispatchNotes:
-        'Itemized quote shared by Mr. Ehi. Awaiting deposit confirmation before finalizing dispatch routing.',
+        'Itemized quote shared by Mr. Ehi. Awaiting deposit confirmation before confirming delivery window with dispatch driver.',
     },
   ];
 }
@@ -159,19 +247,21 @@ export function getInitialInventory(): InventoryItem[] {
   ];
 }
 
-function normalizeStatus(rawStatus: unknown): OrderStatus {
-  if (rawStatus === 'New' || rawStatus === 'New Enquiry') return 'New';
+export function normalizeStatus(rawStatus: unknown): OrderStatus {
+  if (rawStatus === 'Pending Review' || rawStatus === 'New' || rawStatus === 'New Enquiry') {
+    return 'Pending Review';
+  }
   if (rawStatus === 'Quoted') return 'Quoted';
   if (rawStatus === 'Confirmed' || String(rawStatus || '').startsWith('Confirmed')) {
     return 'Confirmed';
   }
   if (rawStatus === 'Completed') return 'Completed';
-  return 'New';
+  return 'Pending Review';
 }
 
 function normalizeRecord(raw: Partial<EnquiryRecord>): EnquiryRecord {
   return {
-    id: raw.id || `PP-${Date.now().toString(36).toUpperCase()}`,
+    id: raw.id || generateReferenceCode(),
     submittedAt: raw.submittedAt || new Date().toISOString(),
     fullName: raw.fullName || 'Unnamed Client',
     phone: raw.phone || '',
@@ -179,11 +269,41 @@ function normalizeRecord(raw: Partial<EnquiryRecord>): EnquiryRecord {
     eventDate: raw.eventDate || getRelativeIsoDate(3),
     deliveryArea: raw.deliveryArea || 'Aduwawa',
     equipment: Array.isArray(raw.equipment) ? raw.equipment : [],
+    equipmentDetailsText:
+      typeof raw.equipmentDetailsText === 'string' ? raw.equipmentDetailsText : undefined,
     notes: raw.notes || '',
     isUrgent: Boolean(raw.isUrgent),
     status: normalizeStatus(raw.status),
-    quoteAmountNgn: typeof raw.quoteAmountNgn === 'string' ? raw.quoteAmountNgn : '',
+    quoteAmountNgn:
+      typeof raw.quoteAmountNgn === 'string'
+        ? raw.quoteAmountNgn.replace(/[^\d]/g, '')
+        : '',
     dispatchNotes: typeof raw.dispatchNotes === 'string' ? raw.dispatchNotes : '',
+  };
+}
+
+function mapSupabaseRowToEnquiry(row: SupabaseBookingRow): EnquiryRecord {
+  const parsedEquipment = parseEquipmentDetailsFromDb(row.equipment_details);
+  const quoteDigits =
+    row.quoted_price !== null && row.quoted_price !== undefined
+      ? String(row.quoted_price).replace(/[^\d]/g, '')
+      : '';
+
+  return {
+    id: row.reference_code,
+    submittedAt: row.created_at || new Date().toISOString(),
+    fullName: row.customer_name || 'Unnamed Client',
+    phone: row.customer_phone || '',
+    email: row.customer_email || '',
+    eventDate: row.event_date || '',
+    deliveryArea: (row.delivery_area as DeliveryAreaOption) || 'Other Benin City Area',
+    equipment: parsedEquipment.equipment,
+    equipmentDetailsText: parsedEquipment.equipmentDetailsText,
+    notes: parsedEquipment.notes,
+    isUrgent: Boolean(row.is_urgent),
+    status: normalizeStatus(row.status),
+    quoteAmountNgn: quoteDigits,
+    dispatchNotes: row.owner_note || '',
   };
 }
 
@@ -213,6 +333,305 @@ export function saveEnquiries(records: EnquiryRecord[]): void {
   } catch {
     // Gracefully skip if storage is unavailable
   }
+}
+
+export function upsertLocalEnquiry(record: EnquiryRecord): EnquiryRecord[] {
+  const existing = loadEnquiries();
+  const idx = existing.findIndex(
+    (item) => item.id.toUpperCase() === record.id.toUpperCase()
+  );
+  const next =
+    idx >= 0
+      ? existing.map((item, i) => (i === idx ? record : item))
+      : [record, ...existing];
+  saveEnquiries(next);
+  return next;
+}
+
+export async function createBookingRecord(record: EnquiryRecord): Promise<{
+  record: EnquiryRecord;
+  source: 'supabase' | 'local';
+  errorMessage?: string;
+}> {
+  // Always persist locally as well so offline/fallback lookups never fail
+  upsertLocalEnquiry(record);
+
+  if (!supabase) {
+    return { record, source: 'local' };
+  }
+
+  const equipmentDetails =
+    record.equipmentDetailsText ||
+    formatEquipmentDetailsForDb(record.equipment, record.notes);
+
+  try {
+    const { data, error } = await supabase
+      .from('bookings')
+      .insert({
+        reference_code: record.id,
+        customer_name: record.fullName,
+        customer_phone: record.phone,
+        customer_email: record.email || null,
+        event_date: record.eventDate,
+        delivery_area: record.deliveryArea,
+        equipment_details: equipmentDetails,
+        is_urgent: record.isUrgent,
+        status: 'Pending Review',
+        quoted_price: null,
+        owner_note: null,
+      })
+      .select()
+      .single();
+
+    if (error) {
+      console.error('Supabase booking insert error:', error.message);
+      return {
+        record,
+        source: 'local',
+        errorMessage: error.message,
+      };
+    }
+
+    const mapped = data ? mapSupabaseRowToEnquiry(data as SupabaseBookingRow) : record;
+    upsertLocalEnquiry(mapped);
+    return { record: mapped, source: 'supabase' };
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : 'Supabase insert failed';
+    console.error('Supabase booking insert exception:', msg);
+    return { record, source: 'local', errorMessage: msg };
+  }
+}
+
+export async function fetchAllBookings(): Promise<{
+  records: EnquiryRecord[];
+  source: 'supabase' | 'local';
+  errorMessage?: string;
+}> {
+  if (!supabase) {
+    return { records: loadEnquiries(), source: 'local' };
+  }
+
+  try {
+    const { data, error } = await supabase
+      .from('bookings')
+      .select('*')
+      .order('created_at', { ascending: false });
+
+    if (error) {
+      console.error('Supabase bookings fetch error:', error.message);
+      return {
+        records: loadEnquiries(),
+        source: 'local',
+        errorMessage: error.message,
+      };
+    }
+
+    const mapped = Array.isArray(data)
+      ? (data as SupabaseBookingRow[]).map(mapSupabaseRowToEnquiry)
+      : [];
+
+    if (mapped.length > 0) {
+      saveEnquiries(mapped);
+    }
+
+    return { records: mapped, source: 'supabase' };
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : 'Unable to reach Supabase';
+    console.error('Supabase bookings fetch exception:', msg);
+    return {
+      records: loadEnquiries(),
+      source: 'local',
+      errorMessage: msg,
+    };
+  }
+}
+
+export async function updateBookingRecord(updated: EnquiryRecord): Promise<{
+  record: EnquiryRecord;
+  source: 'supabase' | 'local';
+  errorMessage?: string;
+}> {
+  upsertLocalEnquiry(updated);
+
+  if (!supabase) {
+    return { record: updated, source: 'local' };
+  }
+
+  const numericDigits = updated.quoteAmountNgn.replace(/[^\d]/g, '');
+  const quotedPrice = numericDigits ? Number(numericDigits) : null;
+  const ownerNote = updated.dispatchNotes.trim() || null;
+
+  try {
+    const { data, error } = await supabase
+      .from('bookings')
+      .update({
+        status: updated.status,
+        quoted_price: quotedPrice,
+        owner_note: ownerNote,
+        is_urgent: updated.isUrgent,
+      })
+      .eq('reference_code', updated.id)
+      .select()
+      .maybeSingle();
+
+    if (error) {
+      console.error('Supabase booking update error:', error.message);
+      return {
+        record: updated,
+        source: 'local',
+        errorMessage: error.message,
+      };
+    }
+
+    if (!data) {
+      // Row might only exist in localStorage (e.g. local seed); insert it on publish
+      const { data: insertedData, error: insertError } = await supabase
+        .from('bookings')
+        .upsert(
+          {
+            reference_code: updated.id,
+            customer_name: updated.fullName,
+            customer_phone: updated.phone,
+            customer_email: updated.email || null,
+            event_date: updated.eventDate,
+            delivery_area: updated.deliveryArea,
+            equipment_details:
+              updated.equipmentDetailsText ||
+              formatEquipmentDetailsForDb(updated.equipment, updated.notes),
+            is_urgent: updated.isUrgent,
+            status: updated.status,
+            quoted_price: quotedPrice,
+            owner_note: ownerNote,
+          },
+          { onConflict: 'reference_code' }
+        )
+        .select()
+        .maybeSingle();
+
+      if (insertError) {
+        console.error('Supabase booking upsert error:', insertError.message);
+        return {
+          record: updated,
+          source: 'local',
+          errorMessage: insertError.message,
+        };
+      }
+
+      const synced = insertedData
+        ? mapSupabaseRowToEnquiry(insertedData as SupabaseBookingRow)
+        : updated;
+      upsertLocalEnquiry(synced);
+      return { record: synced, source: 'supabase' };
+    }
+
+    const mapped = mapSupabaseRowToEnquiry(data as SupabaseBookingRow);
+    upsertLocalEnquiry(mapped);
+    return { record: mapped, source: 'supabase' };
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : 'Supabase update failed';
+    console.error('Supabase booking update exception:', msg);
+    return { record: updated, source: 'local', errorMessage: msg };
+  }
+}
+
+export async function fetchBookingByReferenceCode(rawCode: string): Promise<{
+  record: EnquiryRecord | null;
+  source: 'supabase' | 'local';
+  errorMessage?: string;
+}> {
+  const normalizedCode = rawCode.trim().toUpperCase();
+  if (!normalizedCode) {
+    return { record: null, source: supabase ? 'supabase' : 'local' };
+  }
+
+  if (supabase) {
+    try {
+      const { data, error } = await supabase
+        .from('bookings')
+        .select('*')
+        .eq('reference_code', normalizedCode)
+        .maybeSingle();
+
+      if (!error && data) {
+        const mapped = mapSupabaseRowToEnquiry(data as SupabaseBookingRow);
+        upsertLocalEnquiry(mapped);
+        return { record: mapped, source: 'supabase' };
+      }
+
+      if (error) {
+        console.error('Supabase tracking lookup error:', error.message);
+      }
+    } catch (err) {
+      console.error(
+        'Supabase tracking lookup exception:',
+        err instanceof Error ? err.message : 'Lookup failed'
+      );
+    }
+  }
+
+  const localMatch =
+    loadEnquiries().find((item) => item.id.toUpperCase() === normalizedCode) ?? null;
+
+  return {
+    record: localMatch,
+    source: 'local',
+  };
+}
+
+export function buildCustomerWhatsAppQuoteUrl(record: EnquiryRecord): string {
+  let digits = record.phone.replace(/\D/g, '');
+  if (digits.startsWith('00')) {
+    digits = digits.slice(2);
+  } else if (digits.startsWith('0') && digits.length >= 10) {
+    digits = `234${digits.slice(1)}`;
+  } else if (digits.length === 10 && /^[789]/.test(digits)) {
+    digits = `234${digits}`;
+  }
+
+  const quoteDisplay = record.quoteAmountNgn
+    ? formatNaira(record.quoteAmountNgn)
+    : 'To be confirmed';
+
+  const lines = [
+    `Hello ${record.fullName},`,
+    `This is Mr. Ehi Osayande from PartyPlus Rentals (Aduwawa, Benin City) regarding your booking (${record.id}).`,
+    '',
+    `Status: ${record.status}`,
+    `Event Date: ${formatShortDate(record.eventDate)} (${record.deliveryArea})`,
+    `Quoted Price: ${quoteDisplay}`,
+  ];
+
+  if (record.dispatchNotes.trim()) {
+    lines.push(`Delivery / Owner Note: ${record.dispatchNotes.trim()}`);
+  }
+
+  lines.push(
+    '',
+    'Please reply here to confirm payment or follow up on your booking.'
+  );
+
+  const encodedText = encodeURIComponent(lines.join('\n'));
+  if (/^\d{10,15}$/.test(digits)) {
+    return `https://wa.me/${digits}?text=${encodedText}`;
+  }
+  return `https://wa.me/?text=${encodedText}`;
+}
+
+export function buildOwnerFollowupWhatsAppUrl(record: EnquiryRecord): string {
+  const quoteDisplay = record.quoteAmountNgn
+    ? formatNaira(record.quoteAmountNgn)
+    : 'Awaiting quote';
+
+  const lines = [
+    `Hello Mr. Ehi,`,
+    `I am following up on my PartyPlus Rentals booking:`,
+    `Reference Code: ${record.id}`,
+    `Status: ${record.status}`,
+    `Event Date: ${formatShortDate(record.eventDate)} (${record.deliveryArea})`,
+    `Quoted Price: ${quoteDisplay}`,
+  ];
+
+  return `https://wa.me/?text=${encodeURIComponent(lines.join('\n'))}`;
 }
 
 export function loadInventory(): InventoryItem[] {
@@ -296,7 +715,7 @@ export function exportEnquiriesToCsv(records: EnquiryRecord[]): void {
     record.deliveryArea,
     record.isUrgent ? 'YES' : 'NO',
     record.equipment.join('; '),
-    record.notes,
+    record.notes || record.equipmentDetailsText || '',
     record.status,
     record.quoteAmountNgn ? formatNaira(record.quoteAmountNgn) : '',
     record.dispatchNotes,

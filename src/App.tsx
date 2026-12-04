@@ -7,11 +7,13 @@ import type {
   PageId,
 } from './data/partyplus';
 import {
+  fetchAllBookings,
   getInitialInventory,
   loadEnquiries,
   loadInventory,
   saveEnquiries,
   saveInventory,
+  updateBookingRecord,
   type EnquiryRecord,
   type InventoryItem,
 } from './data/dashboardStore';
@@ -24,6 +26,7 @@ import { WhyChooseAndAreasSection } from './components/WhyChooseAndAreasSection'
 import { FaqSection } from './components/FaqSection';
 import { Footer } from './components/Footer';
 import { EnquiryModal } from './components/EnquiryModal';
+import { TrackBookingModal } from './components/TrackBookingModal';
 import { OwnerPinModal } from './components/OwnerPinModal';
 import { OwnerDashboard } from './components/OwnerDashboard';
 
@@ -37,19 +40,35 @@ const PAGE_TRANSITION = {
 export default function App() {
   const [activePage, setActivePage] = useState<PageId>('home');
   const [modalOpen, setModalOpen] = useState(false);
+  const [trackModalOpen, setTrackModalOpen] = useState(false);
+  const [trackInitialCode, setTrackInitialCode] = useState('');
   const [selectedEquipment, setSelectedEquipment] = useState<EquipmentOption[]>([]);
   const [selectedArea, setSelectedArea] = useState<DeliveryAreaOption | ''>('');
   const [prefilledNotes, setPrefilledNotes] = useState('');
   const [prefillVersion, setPrefillVersion] = useState(0);
 
-  // Shared live enquiries & inventory synced between Enquiry Modal and Owner Dashboard
+  // Shared live enquiries & inventory synced between Supabase / localStorage and Owner Dashboard
   const [enquiries, setEnquiries] = useState<EnquiryRecord[]>(() => loadEnquiries());
   const [inventory, setInventory] = useState<InventoryItem[]>(() => loadInventory());
+  const [isLoadingBookings, setIsLoadingBookings] = useState(false);
+  const [syncError, setSyncError] = useState('');
 
   // PIN-protected Owner Portal state
   const [activeView, setActiveView] = useState<'website' | 'dashboard'>('website');
   const [ownerUnlocked, setOwnerUnlocked] = useState(false);
   const [pinModalOpen, setPinModalOpen] = useState(false);
+
+  const refreshBookingsFromCloud = useCallback(async () => {
+    setIsLoadingBookings(true);
+    const result = await fetchAllBookings();
+    setEnquiries(result.records);
+    setSyncError(result.errorMessage || '');
+    setIsLoadingBookings(false);
+  }, []);
+
+  useEffect(() => {
+    void refreshBookingsFromCloud();
+  }, [refreshBookingsFromCloud]);
 
   useEffect(() => {
     saveEnquiries(enquiries);
@@ -66,6 +85,11 @@ export default function App() {
 
   const handleOpenGeneralEnquiry = () => {
     setModalOpen(true);
+  };
+
+  const handleOpenTrackBooking = (referenceCode = '') => {
+    setTrackInitialCode(referenceCode);
+    setTrackModalOpen(true);
   };
 
   const handleRequestEquipmentQuote = (equipment: EquipmentOption[]) => {
@@ -92,13 +116,27 @@ export default function App() {
   };
 
   const handleEnquiryCreated = useCallback((record: EnquiryRecord) => {
-    setEnquiries((current) => [record, ...current]);
+    setEnquiries((current) => {
+      const exists = current.some(
+        (item) => item.id.toUpperCase() === record.id.toUpperCase()
+      );
+      if (exists) {
+        return current.map((item) =>
+          item.id.toUpperCase() === record.id.toUpperCase() ? record : item
+        );
+      }
+      return [record, ...current];
+    });
   }, []);
 
-  const handleUpdateEnquiry = useCallback((updated: EnquiryRecord) => {
+  const handleUpdateEnquiry = useCallback(async (updated: EnquiryRecord) => {
+    const result = await updateBookingRecord(updated);
     setEnquiries((current) =>
-      current.map((item) => (item.id === updated.id ? updated : item))
+      current.map((item) =>
+        item.id.toUpperCase() === result.record.id.toUpperCase() ? result.record : item
+      )
     );
+    setSyncError(result.errorMessage || '');
   }, []);
 
   const handleAdjustInventory = useCallback((itemId: string, deltaAllocated: number) => {
@@ -122,6 +160,7 @@ export default function App() {
     if (ownerUnlocked) {
       setActiveView('dashboard');
       window.scrollTo({ top: 0, behavior: 'auto' });
+      void refreshBookingsFromCloud();
       return;
     }
     setPinModalOpen(true);
@@ -132,6 +171,7 @@ export default function App() {
     setPinModalOpen(false);
     setActiveView('dashboard');
     window.scrollTo({ top: 0, behavior: 'auto' });
+    void refreshBookingsFromCloud();
   };
 
   const handleReturnToWebsite = () => {
@@ -150,7 +190,10 @@ export default function App() {
       case 'home':
         return (
           <>
-            <Hero onOpenEnquiry={handleOpenGeneralEnquiry} />
+            <Hero
+              onOpenEnquiry={handleOpenGeneralEnquiry}
+              onOpenTrackBooking={() => handleOpenTrackBooking('')}
+            />
             <ServicesSection
               isLandingSection
               onRequestQuote={handleRequestEquipmentQuote}
@@ -189,6 +232,9 @@ export default function App() {
             <OwnerDashboard
               enquiries={enquiries}
               inventory={inventory}
+              isLoadingBookings={isLoadingBookings}
+              syncError={syncError}
+              onRefreshBookings={refreshBookingsFromCloud}
               onUpdateEnquiry={handleUpdateEnquiry}
               onAdjustInventory={handleAdjustInventory}
               onResetInventory={handleResetInventory}
@@ -206,6 +252,7 @@ export default function App() {
               activePage={activePage}
               onNavigate={handleNavigate}
               onOpenEnquiry={handleOpenGeneralEnquiry}
+              onOpenTrackBooking={() => handleOpenTrackBooking('')}
             />
 
             <main className="flex-1">
@@ -220,6 +267,7 @@ export default function App() {
               activePage={activePage}
               onNavigate={handleNavigate}
               onOpenEnquiry={handleOpenGeneralEnquiry}
+              onOpenTrackBooking={() => handleOpenTrackBooking('')}
               onOpenOwnerPortal={handleOpenOwnerPortal}
             />
 
@@ -231,6 +279,16 @@ export default function App() {
               prefilledNotes={prefilledNotes}
               prefillVersion={prefillVersion}
               onEnquiryCreated={handleEnquiryCreated}
+              onTrackBooking={(referenceCode) => {
+                setModalOpen(false);
+                handleOpenTrackBooking(referenceCode);
+              }}
+            />
+
+            <TrackBookingModal
+              isOpen={trackModalOpen}
+              initialReferenceCode={trackInitialCode}
+              onClose={() => setTrackModalOpen(false)}
             />
 
             <OwnerPinModal

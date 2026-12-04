@@ -17,7 +17,12 @@ import {
   type DeliveryAreaOption,
   type EquipmentOption,
 } from '../data/partyplus';
-import type { EnquiryRecord } from '../data/dashboardStore';
+import {
+  createBookingRecord,
+  formatEquipmentDetailsForDb,
+  generateReferenceCode,
+  type EnquiryRecord,
+} from '../data/dashboardStore';
 
 export type EnquirySubmission = EnquiryRecord;
 
@@ -30,6 +35,7 @@ interface EnquiryFormProps {
   onCloseModal?: () => void;
   onUrgentChange?: (isUrgent: boolean) => void;
   onEnquiryCreated?: (record: EnquiryRecord) => void;
+  onTrackBooking?: (referenceCode: string) => void;
 }
 
 interface FormErrors {
@@ -190,6 +196,7 @@ export function EnquiryForm({
   onCloseModal,
   onUrgentChange,
   onEnquiryCreated,
+  onTrackBooking,
 }: EnquiryFormProps) {
   const formId = useId();
   const [fullName, setFullName] = useState('');
@@ -206,6 +213,7 @@ export function EnquiryForm({
   const [retryingTelegram, setRetryingTelegram] = useState(false);
   const [submitted, setSubmitted] = useState<EnquirySubmission | null>(null);
   const [copied, setCopied] = useState(false);
+  const [copiedRef, setCopiedRef] = useState(false);
 
   const autoUrgentByDate = isEventWithin48Hours(eventDate);
   const effectiveUrgent = isUrgent || autoUrgentByDate;
@@ -290,8 +298,9 @@ export function EnquiryForm({
       return;
     }
 
+    const referenceCode = generateReferenceCode();
     const newSubmission: EnquiryRecord = {
-      id: `PP-${Date.now().toString(36).toUpperCase()}`,
+      id: referenceCode,
       submittedAt: new Date().toISOString(),
       fullName: fullName.trim(),
       phone: phone.trim(),
@@ -299,9 +308,10 @@ export function EnquiryForm({
       eventDate,
       deliveryArea: deliveryArea as DeliveryAreaOption,
       equipment,
+      equipmentDetailsText: formatEquipmentDetailsForDb(equipment, notes.trim()),
       notes: notes.trim(),
       isUrgent: isUrgent || isEventWithin48Hours(eventDate),
-      status: 'New',
+      status: 'Pending Review',
       quoteAmountNgn: '',
       dispatchNotes: '',
     };
@@ -309,13 +319,17 @@ export function EnquiryForm({
     setSubmitting(true);
     setErrors({});
 
-    const forwarded = await forwardEnquiryToTelegram(newSubmission);
+    const [savedResult, forwarded] = await Promise.all([
+      createBookingRecord(newSubmission),
+      forwardEnquiryToTelegram(newSubmission),
+    ]);
 
-    onEnquiryCreated?.(newSubmission);
+    onEnquiryCreated?.(savedResult.record);
     setSubmitting(false);
     setCopied(false);
+    setCopiedRef(false);
     setTelegramStatus(forwarded ? 'forwarded' : 'failed');
-    setSubmitted(newSubmission);
+    setSubmitted(savedResult.record);
   };
 
   const handleReset = () => {
@@ -332,6 +346,7 @@ export function EnquiryForm({
     setTelegramStatus('idle');
     setRetryingTelegram(false);
     setCopied(false);
+    setCopiedRef(false);
     setSubmitted(null);
   };
 
@@ -351,6 +366,14 @@ export function EnquiryForm({
       if (success) {
         setCopied(true);
         window.setTimeout(() => setCopied(false), 2600);
+      }
+    };
+
+    const handleCopyReferenceCode = async () => {
+      const success = await copyTextToClipboard(submitted.id);
+      if (success) {
+        setCopiedRef(true);
+        window.setTimeout(() => setCopiedRef(false), 2600);
       }
     };
 
@@ -411,9 +434,10 @@ export function EnquiryForm({
 
         {telegramStatus === 'forwarded' ? (
           <p className="mt-4 text-[15px] leading-[1.7] text-[#1E1D1B]">
-            Thank you! Your booking enquiry has been forwarded directly to Mr. Ehi Osayande on
-            Telegram. Because delivery times are confirmed directly through our dispatch team, Mr.
-            Ehi will reach out shortly with your exact quote and confirmed delivery schedule.
+            Thank you! Your booking enquiry has been saved and forwarded directly to Mr. Ehi
+            Osayande on Telegram. Because delivery times are confirmed directly through our
+            dispatch team, Mr. Ehi will reach out shortly with your exact quote and confirmed
+            delivery schedule.
           </p>
         ) : (
           <div className="mt-4 rounded-md border border-[#D9421E]/35 bg-white p-4 text-sm leading-relaxed text-[#1E1D1B]">
@@ -447,6 +471,56 @@ export function EnquiryForm({
             </div>
           </div>
         )}
+
+        {/* Prominent Booking Reference Code & Live Tracking Instructions */}
+        <div className="mt-4 rounded-md border border-[#1E1D1B]/15 bg-white p-4">
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <div>
+              <p className="text-[11px] font-semibold tracking-[0.14em] text-[#5C5852] uppercase">
+                Your Booking Reference Code
+              </p>
+              <p className="mt-0.5 font-mono text-xl font-bold tracking-wider text-[#181715] tabular-nums">
+                {submitted.id}
+              </p>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={handleCopyReferenceCode}
+                className="inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-md border border-[#181715] bg-white px-3.5 py-2 text-xs font-semibold text-[#181715] hover:bg-[#F4EFE8] transition-colors whitespace-nowrap cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#D9421E]"
+              >
+                {copiedRef ? (
+                  <>
+                    <Check className="h-3.5 w-3.5 shrink-0 text-[#D9421E]" aria-hidden="true" />
+                    <span>Copied!</span>
+                  </>
+                ) : (
+                  <>
+                    <Copy className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                    <span>Copy Reference Code</span>
+                  </>
+                )}
+              </button>
+
+              {onTrackBooking && (
+                <button
+                  type="button"
+                  onClick={() => onTrackBooking(submitted.id)}
+                  className="inline-flex min-h-[40px] items-center justify-center rounded-md bg-[#181715] px-3.5 py-2 text-xs font-semibold text-[#FAF7F2] hover:bg-[#2B2825] transition-colors whitespace-nowrap cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#D9421E]"
+                >
+                  Track My Booking
+                </button>
+              )}
+            </div>
+          </div>
+
+          <p className="mt-2.5 text-xs leading-relaxed text-[#5C5852]">
+            Save this reference code and enter it in the{' '}
+            <span className="font-semibold text-[#181715]">Track My Booking</span> section at any
+            time to check Mr. Ehi&apos;s Naira (₦) quote and confirmed delivery status.
+          </p>
+        </div>
 
         {submitted.isUrgent && (
           <div className="mt-4 rounded-md border border-[#D9421E]/35 bg-white p-4 text-sm leading-relaxed text-[#1E1D1B]">

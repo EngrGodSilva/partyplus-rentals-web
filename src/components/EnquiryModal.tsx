@@ -13,6 +13,7 @@ interface EnquiryModalProps {
   prefilledNotes: string;
   prefillVersion: number;
   onEnquiryCreated: (record: EnquiryRecord) => void;
+  onTrackBooking?: (referenceCode: string) => void;
 }
 
 export function EnquiryModal({
@@ -23,6 +24,7 @@ export function EnquiryModal({
   prefilledNotes,
   prefillVersion,
   onEnquiryCreated,
+  onTrackBooking,
 }: EnquiryModalProps) {
   const [isUrgentActive, setIsUrgentActive] = useState(false);
 
@@ -120,6 +122,7 @@ export function EnquiryModal({
                 onCloseModal={onClose}
                 onUrgentChange={setIsUrgentActive}
                 onEnquiryCreated={onEnquiryCreated}
+                onTrackBooking={onTrackBooking}
               />
             </div>
           </motion.div>

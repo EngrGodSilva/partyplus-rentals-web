@@ -1,10 +1,11 @@
 import { useState } from 'react';
 import { motion } from 'motion/react';
-import { ArrowDown } from 'lucide-react';
+import { ArrowDown, Search } from 'lucide-react';
 import { MEDIA_ASSETS } from '../data/partyplus';
 
 interface HeroProps {
   onOpenEnquiry: () => void;
+  onOpenTrackBooking: () => void;
 }
 
 const TRUST_POINTS = [
@@ -13,7 +14,7 @@ const TRUST_POINTS = [
   'Direct Owner Coordination',
 ];
 
-export function Hero({ onOpenEnquiry }: HeroProps) {
+export function Hero({ onOpenEnquiry, onOpenTrackBooking }: HeroProps) {
   const [videoFailed, setVideoFailed] = useState(false);
 
   const handleScrollToRentals = () => {
@@ -120,6 +121,15 @@ export function Hero({ onOpenEnquiry }: HeroProps) {
             >
               <span>Explore Equipment</span>
               <ArrowDown className="h-4 w-4 shrink-0" aria-hidden="true" />
+            </button>
+
+            <button
+              type="button"
+              onClick={onOpenTrackBooking}
+              className="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-md border border-[#FAF7F2]/30 bg-transparent px-5 py-3.5 text-sm sm:text-[15px] font-medium text-[#FAF7F2]/90 hover:border-[#FAF7F2] hover:bg-[#FAF7F2]/10 hover:text-[#FAF7F2] transition-all duration-200 whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#E85A34]"
+            >
+              <Search className="h-4 w-4 shrink-0 text-[#E85A34]" aria-hidden="true" />
+              <span>Track My Booking</span>
             </button>
           </motion.div>
 

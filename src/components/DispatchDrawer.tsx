@@ -4,15 +4,17 @@ import {
   Check,
   Clock,
   Copy,
+  Loader2,
   MapPin,
+  MessageCircle,
   Phone,
   Save,
-  Send,
   Truck,
   X,
 } from 'lucide-react';
 import {
   ORDER_STATUS_OPTIONS,
+  buildCustomerWhatsAppQuoteUrl,
   formatNaira,
   formatShortDate,
   type EnquiryRecord,
@@ -22,10 +24,10 @@ import {
 interface DispatchDrawerProps {
   record: EnquiryRecord | null;
   onClose: () => void;
-  onSave: (updated: EnquiryRecord) => void;
+  onSave: (updated: EnquiryRecord) => Promise<void> | void;
 }
 
-function buildOwnerTelegramUpdate(
+function buildOwnerUpdateSummary(
   record: EnquiryRecord,
   status: OrderStatus,
   quoteAmountNgn: string,
@@ -33,19 +35,19 @@ function buildOwnerTelegramUpdate(
   isUrgent: boolean
 ): string {
   const lines = [
-    `PartyPlus Rentals — Order Update (${record.id})`,
+    `PartyPlus Rentals — Booking Update (${record.id})`,
     '----------------------------------------',
     `Client: ${record.fullName} (${record.phone})`,
     `Event Date: ${formatShortDate(record.eventDate)}`,
     `Benin City Area: ${record.deliveryArea}`,
     `Priority: ${isUrgent ? 'URGENT 48H' : 'Standard'}`,
     `Status: ${status}`,
-    `Equipment: ${record.equipment.join(', ')}`,
-    `Quote Amount: ${quoteAmountNgn ? formatNaira(quoteAmountNgn) : 'Pending custom quote'}`,
+    `Equipment: ${record.equipment.length > 0 ? record.equipment.join(', ') : record.equipmentDetailsText || 'General enquiry'}`,
+    `Quoted Price (₦): ${quoteAmountNgn ? formatNaira(quoteAmountNgn) : 'Pending custom quote'}`,
   ];
 
   if (dispatchNotes.trim()) {
-    lines.push('', `Dispatch Notes: ${dispatchNotes.trim()}`);
+    lines.push('', `Owner Note / Delivery Window: ${dispatchNotes.trim()}`);
   }
 
   lines.push(
@@ -82,10 +84,11 @@ async function copyToClipboard(text: string): Promise<boolean> {
 }
 
 export function DispatchDrawer({ record, onClose, onSave }: DispatchDrawerProps) {
-  const [status, setStatus] = useState<OrderStatus>('New');
+  const [status, setStatus] = useState<OrderStatus>('Pending Review');
   const [quoteAmountNgn, setQuoteAmountNgn] = useState('');
   const [dispatchNotes, setDispatchNotes] = useState('');
   const [isUrgent, setIsUrgent] = useState(false);
+  const [saving, setSaving] = useState(false);
   const [savedFeedback, setSavedFeedback] = useState(false);
   const [copiedFeedback, setCopiedFeedback] = useState(false);
 
@@ -95,6 +98,7 @@ export function DispatchDrawer({ record, onClose, onSave }: DispatchDrawerProps)
     setQuoteAmountNgn(record.quoteAmountNgn);
     setDispatchNotes(record.dispatchNotes);
     setIsUrgent(record.isUrgent);
+    setSaving(false);
     setSavedFeedback(false);
     setCopiedFeedback(false);
   }, [record]);
@@ -117,35 +121,45 @@ export function DispatchDrawer({ record, onClose, onSave }: DispatchDrawerProps)
     };
   }, [record, onClose]);
 
-  const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
+  const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (!record) return;
-    onSave({
-      ...record,
-      status,
-      quoteAmountNgn: quoteAmountNgn.replace(/[^\d]/g, ''),
-      dispatchNotes: dispatchNotes.trim(),
-      isUrgent,
-    });
-    setSavedFeedback(true);
-    window.setTimeout(() => {
-      setSavedFeedback(false);
-    }, 2200);
+    if (!record || saving) return;
+
+    setSaving(true);
+    try {
+      await onSave({
+        ...record,
+        status,
+        quoteAmountNgn: quoteAmountNgn.replace(/[^\d]/g, ''),
+        dispatchNotes: dispatchNotes.trim(),
+        isUrgent,
+      });
+      setSavedFeedback(true);
+      window.setTimeout(() => {
+        setSavedFeedback(false);
+      }, 2400);
+    } finally {
+      setSaving(false);
+    }
   };
 
-  const telegramUpdateText = record
-    ? buildOwnerTelegramUpdate(record, status, quoteAmountNgn, dispatchNotes, isUrgent)
+  const draftRecord: EnquiryRecord | null = record
+    ? {
+        ...record,
+        status,
+        quoteAmountNgn: quoteAmountNgn.replace(/[^\d]/g, ''),
+        dispatchNotes: dispatchNotes.trim(),
+        isUrgent,
+      }
+    : null;
+
+  const summaryText = record
+    ? buildOwnerUpdateSummary(record, status, quoteAmountNgn, dispatchNotes, isUrgent)
     : '';
-  const shareOrigin =
-    typeof window !== 'undefined' && window.location.origin
-      ? window.location.origin
-      : 'https://partyplusrentals.com';
-  const telegramHref = `https://t.me/share/url?url=${encodeURIComponent(
-    shareOrigin
-  )}&text=${encodeURIComponent(telegramUpdateText)}`;
+  const whatsappHref = draftRecord ? buildCustomerWhatsAppQuoteUrl(draftRecord) : '#';
 
   const handleCopyUpdate = async () => {
-    const ok = await copyToClipboard(telegramUpdateText);
+    const ok = await copyToClipboard(summaryText);
     if (ok) {
       setCopiedFeedback(true);
       window.setTimeout(() => setCopiedFeedback(false), 2400);
@@ -249,7 +263,9 @@ export function DispatchDrawer({ record, onClose, onSave }: DispatchDrawerProps)
                     Equipment Requested
                   </p>
                   <p className="mt-1 text-sm font-medium text-[#1E1D1B]">
-                    {record.equipment.length > 0 ? record.equipment.join(' · ') : 'Not specified'}
+                    {record.equipment.length > 0
+                      ? record.equipment.join(' · ')
+                      : record.equipmentDetailsText || 'Not specified'}
                   </p>
                 </div>
 
@@ -302,14 +318,14 @@ export function DispatchDrawer({ record, onClose, onSave }: DispatchDrawerProps)
                   </select>
                 </div>
 
-                {/* Custom Quote Amount (₦) */}
+                {/* Quoted Price (₦) */}
                 <div>
                   <div className="flex items-baseline justify-between gap-2">
                     <label
                       htmlFor="dispatch-quote"
                       className="block text-sm font-semibold text-[#1E1D1B]"
                     >
-                      Custom Quote Amount (₦)
+                      Quoted Price (₦)
                     </label>
                     {quoteAmountNgn && (
                       <span className="font-mono text-xs font-semibold text-[#181715] tabular-nums">
@@ -336,18 +352,18 @@ export function DispatchDrawer({ record, onClose, onSave }: DispatchDrawerProps)
                   </div>
                 </div>
 
-                {/* Manual Delivery Schedule Notes */}
+                {/* Owner Note / Confirmed Delivery Window */}
                 <div>
                   <label
                     htmlFor="dispatch-notes"
                     className="block text-sm font-semibold text-[#1E1D1B]"
                   >
-                    Manual Delivery Schedule &amp; Dispatch Notes
+                    Owner Note / Confirmed Delivery Window
                   </label>
                   <textarea
                     id="dispatch-notes"
                     rows={4}
-                    placeholder="Log route details, vehicle assignment, gate clearance instructions, and manual schedule confirmed with our dispatch team..."
+                    placeholder="Enter quote breakdown, vehicle notes, or confirmed delivery window once coordinated with our driver..."
                     value={dispatchNotes}
                     onChange={(e) => setDispatchNotes(e.target.value)}
                     className="mt-1.5 block w-full rounded-md border border-[#1E1D1B]/20 bg-white px-3.5 py-2.5 text-sm leading-relaxed text-[#1E1D1B] placeholder:text-[#5C5852]/60 focus:border-[#181715] focus:outline-none focus:ring-2 focus:ring-[#D9421E]/25"
@@ -370,35 +386,41 @@ export function DispatchDrawer({ record, onClose, onSave }: DispatchDrawerProps)
                 {/* Save Action */}
                 <button
                   type="submit"
-                  className="inline-flex min-h-[46px] w-full items-center justify-center gap-2 rounded-md bg-[#D9421E] px-5 py-2.5 text-sm font-semibold text-[#FAF7F2] hover:bg-[#C43616] transition-colors whitespace-nowrap cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#181715]"
+                  disabled={saving}
+                  className="inline-flex min-h-[46px] w-full items-center justify-center gap-2 rounded-md bg-[#D9421E] px-5 py-2.5 text-sm font-semibold text-[#FAF7F2] hover:bg-[#C43616] disabled:opacity-75 transition-colors whitespace-nowrap cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#181715]"
                 >
-                  {savedFeedback ? (
+                  {saving ? (
+                    <>
+                      <Loader2 className="h-4 w-4 animate-spin shrink-0" aria-hidden="true" />
+                      <span>Publishing Update…</span>
+                    </>
+                  ) : savedFeedback ? (
                     <>
                       <Check className="h-4 w-4 shrink-0" aria-hidden="true" />
-                      <span>Changes Saved</span>
+                      <span>Update Published</span>
                     </>
                   ) : (
                     <>
                       <Save className="h-4 w-4 shrink-0" aria-hidden="true" />
-                      <span>Save Order Update</span>
+                      <span>Save &amp; Publish Update</span>
                     </>
                   )}
                 </button>
 
-                {/* Send / Copy Telegram Update */}
+                {/* Send Quote via WhatsApp + Copy Update */}
                 <div className="border-t border-[#1E1D1B]/12 pt-5">
                   <p className="text-xs font-semibold tracking-[0.14em] text-[#5C5852] uppercase">
-                    Share Update
+                    Client Notification
                   </p>
                   <div className="mt-3 flex flex-col gap-2.5 sm:flex-row">
                     <a
-                      href={telegramHref}
+                      href={whatsappHref}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-2 rounded-md border border-[#181715] bg-white px-4 py-2 text-xs sm:text-sm font-semibold text-[#181715] hover:bg-[#F4EFE8] transition-colors whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#D9421E]"
+                      className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-2 rounded-md border border-[#181715] bg-[#181715] px-4 py-2 text-xs sm:text-sm font-semibold text-[#FAF7F2] hover:bg-[#2B2825] transition-colors whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#D9421E]"
                     >
-                      <Send className="h-3.5 w-3.5 shrink-0 text-[#D9421E]" aria-hidden="true" />
-                      <span>Send Telegram Update</span>
+                      <MessageCircle className="h-4 w-4 shrink-0 text-[#E85A34]" aria-hidden="true" />
+                      <span>Send Quote via WhatsApp</span>
                     </a>
 
                     <button

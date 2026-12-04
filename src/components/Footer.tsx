@@ -6,6 +6,7 @@ interface FooterProps {
   activePage: PageId;
   onNavigate: (page: PageId) => void;
   onOpenEnquiry: () => void;
+  onOpenTrackBooking: () => void;
   onOpenOwnerPortal: () => void;
 }
 
@@ -22,6 +23,7 @@ export function Footer({
   activePage,
   onNavigate,
   onOpenEnquiry,
+  onOpenTrackBooking,
   onOpenOwnerPortal,
 }: FooterProps) {
   return (
@@ -88,13 +90,22 @@ export function Footer({
               Need chairs, canopies, tables, or backup power for your Benin City event? Log your
               enquiry for direct review.
             </p>
-            <button
-              type="button"
-              onClick={onOpenEnquiry}
-              className="mt-5 inline-flex min-h-[44px] items-center justify-center rounded-md bg-[#D9421E] px-5 py-2.5 text-sm font-semibold text-[#FAF7F2] hover:bg-[#C43616] transition-colors duration-200 whitespace-nowrap cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FAF7F2]"
-            >
-              Enquire / Book Now
-            </button>
+            <div className="mt-5 flex flex-wrap items-center gap-2.5">
+              <button
+                type="button"
+                onClick={onOpenEnquiry}
+                className="inline-flex min-h-[44px] items-center justify-center rounded-md bg-[#D9421E] px-5 py-2.5 text-sm font-semibold text-[#FAF7F2] hover:bg-[#C43616] transition-colors duration-200 whitespace-nowrap cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FAF7F2]"
+              >
+                Enquire / Book Now
+              </button>
+              <button
+                type="button"
+                onClick={onOpenTrackBooking}
+                className="inline-flex min-h-[44px] items-center justify-center rounded-md border border-white/25 px-4 py-2.5 text-sm font-medium text-[#FAF7F2] hover:border-[#FAF7F2] hover:bg-white/10 transition-colors duration-200 whitespace-nowrap cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#E85A34]"
+              >
+                Track My Booking
+              </button>
+            </div>
           </div>
         </div>
 
