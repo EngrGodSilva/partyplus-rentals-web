@@ -193,7 +193,15 @@ export default function App() {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
+  const handleClearPrefill = useCallback(() => {
+    setSelectedEquipment([]);
+    setSelectedArea('');
+    setPrefilledNotes('');
+    setPrefillVersion((prev) => prev + 1);
+  }, []);
+
   const handleOpenGeneralEnquiry = () => {
+    handleClearPrefill();
     setModalOpen(true);
   };
 
@@ -213,25 +221,31 @@ export default function App() {
 
   const handleRequestEquipmentQuote = (equipment: EquipmentOption[]) => {
     setSelectedEquipment(equipment);
+    setSelectedArea('');
+    setPrefilledNotes('');
     setPrefillVersion((prev) => prev + 1);
     setModalOpen(true);
   };
 
   const handleLoadEstimate = (estimate: EquipmentEstimate) => {
     setSelectedEquipment(estimate.recommendedEquipment);
+    setSelectedArea('');
     setPrefilledNotes(estimate.formattedNotes);
     setPrefillVersion((prev) => prev + 1);
     setModalOpen(true);
   };
 
   const handleSelectServiceArea = (area: DeliveryAreaOption) => {
+    setSelectedEquipment([]);
     setSelectedArea(area);
+    setPrefilledNotes('');
     setPrefillVersion((prev) => prev + 1);
     setModalOpen(true);
   };
 
   const handleCloseModal = () => {
     setModalOpen(false);
+    handleClearPrefill();
   };
 
   const handleEnquiryCreated = useCallback((record: EnquiryRecord) => {
@@ -490,9 +504,10 @@ export default function App() {
               preselectedArea={selectedArea}
               prefilledNotes={prefilledNotes}
               prefillVersion={prefillVersion}
+              onClearPrefill={handleClearPrefill}
               onEnquiryCreated={handleEnquiryCreated}
               onTrackBooking={(referenceCode) => {
-                setModalOpen(false);
+                handleCloseModal();
                 handleOpenTrackBooking(referenceCode);
               }}
             />

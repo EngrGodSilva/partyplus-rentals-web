@@ -13,6 +13,7 @@ interface EnquiryModalProps {
   preselectedArea: DeliveryAreaOption | '';
   prefilledNotes: string;
   prefillVersion: number;
+  onClearPrefill?: () => void;
   onEnquiryCreated: (record: EnquiryRecord) => void;
   onTrackBooking?: (referenceCode: string) => void;
 }
@@ -25,6 +26,7 @@ export function EnquiryModal({
   preselectedArea,
   prefilledNotes,
   prefillVersion,
+  onClearPrefill,
   onEnquiryCreated,
   onTrackBooking,
 }: EnquiryModalProps) {
@@ -136,6 +138,7 @@ export function EnquiryModal({
                 prefillVersion={prefillVersion}
                 compact
                 onCloseModal={onClose}
+                onClearPrefill={onClearPrefill}
                 onUrgentChange={setIsUrgentActive}
                 onEnquiryCreated={onEnquiryCreated}
                 onTrackBooking={onTrackBooking}

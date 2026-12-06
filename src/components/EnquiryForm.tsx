@@ -34,6 +34,7 @@ interface EnquiryFormProps {
   prefillVersion?: number;
   compact?: boolean;
   onCloseModal?: () => void;
+  onClearPrefill?: () => void;
   onUrgentChange?: (isUrgent: boolean) => void;
   onEnquiryCreated?: (record: EnquiryRecord) => void;
   onTrackBooking?: (referenceCode: string) => void;
@@ -110,37 +111,121 @@ function getWeekendCutoffStatus(isoDate: string, notesText: string): {
   };
 }
 
+const DEFAULT_TELEGRAM_BOT_TOKEN = '9286822076:AAGMMwqRXlfSbaSjK35qoOJJAYHTRlG1rnI';
+const DEFAULT_TELEGRAM_CHAT_ID = '7196285542';
+
+function resolveTelegramConfig(): { botToken: string; chatId: string } {
+  const envToken =
+    typeof import.meta.env.VITE_TELEGRAM_BOT_TOKEN === 'string'
+      ? import.meta.env.VITE_TELEGRAM_BOT_TOKEN.trim().replace(/^['"]+|['"]+$/g, '').trim()
+      : '';
+  const envChatId =
+    typeof import.meta.env.VITE_TELEGRAM_CHAT_ID === 'string'
+      ? import.meta.env.VITE_TELEGRAM_CHAT_ID.trim().replace(/^['"]+|['"]+$/g, '').trim()
+      : '';
+
+  return {
+    botToken: envToken || DEFAULT_TELEGRAM_BOT_TOKEN,
+    chatId: envChatId || DEFAULT_TELEGRAM_CHAT_ID,
+  };
+}
+
+function escapeTelegramHtml(value: string): string {
+  return value
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;');
+}
+
+function buildWhatsAppReplyUrl(phone: string): string | null {
+  let digits = phone.replace(/\D/g, '');
+  if (!digits) return null;
+
+  if (digits.startsWith('00')) {
+    digits = digits.slice(2);
+  } else if (digits.startsWith('0') && digits.length >= 10) {
+    digits = `234${digits.slice(1)}`;
+  } else if (digits.length === 10 && /^[789]/.test(digits)) {
+    digits = `234${digits}`;
+  }
+
+  if (!/^\d{10,15}$/.test(digits)) {
+    return null;
+  }
+
+  return `https://wa.me/${digits}`;
+}
+
+function formatTelegramDispatchBriefHtml(submission: EnquirySubmission): string {
+  const statusLabel = submission.isUrgent ? '🔴 URGENT (Under 48h)' : '🟢 STANDARD';
+  const emailDisplay = submission.email ? escapeTelegramHtml(submission.email) : 'Not provided';
+
+  const inventoryLines: string[] = submission.equipment.map(
+    (item) => `• ${escapeTelegramHtml(item)}`
+  );
+  if (submission.notes) {
+    inventoryLines.push('', 'Notes &amp; Quantities:', escapeTelegramHtml(submission.notes));
+  }
+
+  return [
+    '<b>PARTYPLUS RENTALS — DISPATCH BRIEF</b>',
+    `<b>Ref:</b> <code>${escapeTelegramHtml(submission.id)}</code>  |  <b>Status:</b> ${statusLabel}`,
+    '',
+    '<b>CLIENT DETAILS</b>',
+    `Name: ${escapeTelegramHtml(submission.fullName)}`,
+    `Phone / WhatsApp: <code>${escapeTelegramHtml(submission.phone)}</code>`,
+    `Email: ${emailDisplay}`,
+    '',
+    '<b>EVENT LOGISTICS</b>',
+    `Event Date: ${escapeTelegramHtml(formatReadableDate(submission.eventDate))}`,
+    `Location: ${escapeTelegramHtml(submission.deliveryArea)}, Benin City`,
+    '',
+    '<b>REQUESTED INVENTORY</b>',
+    `<blockquote>${inventoryLines.join('\n')}</blockquote>`,
+    '',
+    '<i>Action: Verify stock and confirm delivery window with client.</i>',
+  ].join('\n');
+}
+
 async function forwardEnquiryToTelegram(submission: EnquirySubmission): Promise<boolean> {
+  const { botToken, chatId } = resolveTelegramConfig();
+  const endpoint = `https://api.telegram.org/bot${botToken}/sendMessage`;
+  const messageHtml = formatTelegramDispatchBriefHtml(submission);
+  const whatsappUrl = buildWhatsAppReplyUrl(submission.phone);
+
+  const params = new URLSearchParams();
+  params.set('chat_id', chatId);
+  params.set('text', messageHtml);
+  params.set('parse_mode', 'HTML');
+  params.set('disable_web_page_preview', 'true');
+
+  if (whatsappUrl) {
+    params.set(
+      'reply_markup',
+      JSON.stringify({
+        inline_keyboard: [[{ text: '💬 Reply via WhatsApp', url: whatsappUrl }]],
+      })
+    );
+  }
+
   try {
-    const response = await fetch('/api/enquiries/telegram', {
+    const response = await fetch(endpoint, {
       method: 'POST',
       headers: {
-        'Content-Type': 'application/json',
+        'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8',
       },
-      body: JSON.stringify({
-        id: submission.id,
-        fullName: submission.fullName,
-        phone: submission.phone,
-        email: submission.email,
-        eventDate: submission.eventDate,
-        deliveryArea: submission.deliveryArea,
-        equipment: submission.equipment,
-        notes: submission.notes,
-        isUrgent: submission.isUrgent,
-      }),
+      body: params.toString(),
     });
 
     const data = (await response.json().catch(() => null)) as {
       ok?: boolean;
-      forwarded?: boolean;
-      reason?: string;
       description?: string;
     } | null;
 
-    if (response.ok && data?.forwarded === true) {
+    if (response.ok && data?.ok === true) {
       console.log('Telegram sendMessage response:', {
-        ok: data.ok ?? true,
-        description: data.description ?? 'Forwarded to Telegram',
+        ok: data.ok,
+        description: data.description ?? 'Message sent',
       });
       return true;
     }
@@ -148,7 +233,6 @@ async function forwardEnquiryToTelegram(submission: EnquirySubmission): Promise<
     console.error('Telegram sendMessage error:', {
       ok: data?.ok ?? false,
       status: response.status,
-      reason: data?.reason ?? 'delivery_failed',
       description: data?.description ?? `HTTP ${response.status}`,
     });
     return false;
@@ -187,10 +271,7 @@ function buildEnquirySummaryText(submission: EnquirySubmission): string {
     lines.push('', 'Quantities & Event Notes:', submission.notes);
   }
 
-  lines.push(
-    '',
-    'Logged for Mr. Ehi Osayande (Aduwawa, Benin City). Delivery times are never promised automatically—Ehi confirms with the driver.'
-  );
+  lines.push('', 'Logged for Mr. Ehi Osayande (Aduwawa, Benin City).');
 
   return lines.join('\n');
 }
@@ -228,6 +309,7 @@ export function EnquiryForm({
   prefillVersion = 0,
   compact = false,
   onCloseModal,
+  onClearPrefill,
   onUrgentChange,
   onEnquiryCreated,
   onTrackBooking,
@@ -257,23 +339,19 @@ export function EnquiryForm({
   const equipmentKey = initialEquipment.join('|');
 
   useEffect(() => {
-    if (initialEquipment.length > 0) {
-      setEquipment(initialEquipment);
-      setErrors((prev) => ({ ...prev, equipment: undefined }));
-    }
+    setEquipment(initialEquipment);
+    setErrors((prev) => ({ ...prev, equipment: undefined }));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [equipmentKey, prefillVersion]);
 
   useEffect(() => {
-    if (initialArea) {
-      setDeliveryArea(initialArea);
-      setErrors((prev) => ({ ...prev, deliveryArea: undefined }));
-    }
+    setDeliveryArea(initialArea);
+    setErrors((prev) => ({ ...prev, deliveryArea: undefined }));
   }, [initialArea, prefillVersion]);
 
   useEffect(() => {
+    setNotes(initialNotes);
     if (initialNotes) {
-      setNotes(initialNotes);
       setSubmitted(null);
     }
   }, [initialNotes, prefillVersion]);
@@ -377,9 +455,9 @@ export function EnquiryForm({
     setEmail('');
     setEventDate('');
     setEstimatedGuests('');
-    setDeliveryArea(initialArea);
-    setEquipment(initialEquipment);
-    setNotes(initialNotes);
+    setDeliveryArea('');
+    setEquipment([]);
+    setNotes('');
     setIsUrgent(false);
     setErrors({});
     setSubmitting(false);
@@ -388,6 +466,7 @@ export function EnquiryForm({
     setCopied(false);
     setCopiedRef(false);
     setSubmitted(null);
+    onClearPrefill?.();
   };
 
   if (submitted) {
@@ -475,8 +554,8 @@ export function EnquiryForm({
         {telegramStatus === 'forwarded' ? (
           <p className="mt-4 text-[15px] leading-[1.7] text-[#1E1D1B]">
             Thank you! Your booking enquiry has been saved and forwarded directly to Mr. Ehi
-            Osayande on Telegram. Because delivery times are never promised automatically, Ehi
-            confirms with the driver before reaching out with your exact Naira quote and schedule.
+            Osayande on Telegram. We will review stock availability and reach out with your exact
+            Naira quote and schedule.
           </p>
         ) : (
           <div className="mt-4 rounded-md border border-[#D9421E]/35 bg-white p-4 text-sm leading-relaxed text-[#1E1D1B]">
@@ -692,14 +771,14 @@ export function EnquiryForm({
 
   return (
     <form onSubmit={handleSubmit} noValidate className={compact ? 'space-y-4' : 'space-y-5'}>
-      {/* Prominent Form-Only Warning Badge: Thursday Cutoff for Saturday Events & Friday-Night Caution */}
+      {/* Prominent Form-Only Policy Callout Card */}
       <div
         role="note"
-        aria-label="Booking cutoff and driver confirmation notice"
+        aria-label="Weekend booking and dispatch policy"
         className={`rounded-lg border p-4 transition-colors duration-200 ${
           weekendStatus.isHighlighted
-            ? 'border-[#D9421E] bg-[#FDF1ED]'
-            : 'border-[#C8963E]/45 bg-[#FAF4E8]'
+            ? 'border-[#C8963E] bg-[#FAF4E8]'
+            : 'border-[#C8963E]/55 bg-[#FAF4E8]'
         }`}
       >
         <div className="flex items-start gap-3">
@@ -711,27 +790,34 @@ export function EnquiryForm({
           />
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-2">
-              <span
-                className={`inline-flex items-center rounded-sm px-2 py-0.5 text-[11px] font-bold tracking-wide uppercase ${
-                  weekendStatus.isHighlighted
-                    ? 'bg-[#D9421E] text-[#FAF7F2]'
-                    : 'bg-[#181715] text-[#FAF7F2]'
-                }`}
-              >
-                {weekendStatus.isSaturday
-                  ? 'Warning: Saturday Cutoff Notice'
-                  : weekendStatus.isFriday || weekendStatus.hasFridayNightKeywords
-                    ? 'Warning: Friday-Night Request Caution'
-                    : 'Warning: Thursday Cutoff & Weekend Policy'}
+              <span className="inline-flex items-center rounded-sm bg-[#181715] px-2.5 py-0.5 text-[11px] font-bold tracking-[0.1em] text-[#FAF7F2] uppercase">
+                WEEKEND BOOKING &amp; DISPATCH POLICY
               </span>
             </div>
-            <p className="mt-2 text-xs sm:text-[13px] leading-relaxed text-[#181715]">
-              <strong>Thursday Cutoff for Saturday Events:</strong> All Saturday bookings must be
-              submitted by <strong>Thursday</strong> so loading can be scheduled cleanly.{' '}
-              <strong>Friday-Night Requests:</strong> Late-Friday requests carry limited stock and
-              vehicle caution. Delivery times are never promised—Mr. Ehi confirms availability and
-              timing directly with the driver.
-            </p>
+
+            <div className="mt-2.5 flex flex-wrap gap-2">
+              <span
+                className={`inline-flex items-center rounded-md border px-3 py-1.5 text-[11px] sm:text-xs font-semibold leading-snug ${
+                  weekendStatus.isSaturday
+                    ? 'border-[#D9421E]/65 bg-[#F6DDD4] text-[#181715]'
+                    : 'border-[#B8893A]/45 bg-[#ECE1CF] text-[#181715]'
+                }`}
+              >
+                Saturday Events: Book by Thursday
+              </span>
+              <span
+                className={`inline-flex items-center rounded-md border px-3 py-1.5 text-[11px] sm:text-xs font-semibold leading-snug ${
+                  weekendStatus.isFriday || weekendStatus.hasFridayNightKeywords
+                    ? 'border-[#D9421E]/65 bg-[#F6DDD4] text-[#181715]'
+                    : 'border-[#B8893A]/45 bg-[#ECE1CF] text-[#181715]'
+                }`}
+              >
+                Friday-Night Requests: Limited Stock &amp; Fleet
+              </span>
+              <span className="inline-flex items-center rounded-md border border-[#B8893A]/45 bg-[#ECE1CF] px-3 py-1.5 text-[11px] sm:text-xs font-semibold leading-snug text-[#181715]">
+                Dispatch: Confirmed Upon Scheduling
+              </span>
+            </div>
           </div>
         </div>
       </div>
@@ -1091,10 +1177,6 @@ export function EnquiryForm({
             'Submit Item Request'
           )}
         </button>
-        <p className="mt-3 text-xs leading-relaxed text-[#5C5852]">
-          Reviewed directly by Mr. Ehi Osayande. Delivery times are never promised—Ehi confirms
-          availability and exact delivery scheduling with the driver.
-        </p>
       </div>
     </form>
   );
