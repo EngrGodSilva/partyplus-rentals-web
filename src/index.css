@@ -18,6 +18,12 @@
 }
 
 @layer base {
+  html,
+  body {
+    overflow-x: hidden;
+    max-width: 100%;
+  }
+
   html {
     font-family: var(--font-sans);
     background-color: var(--color-ivory);
@@ -25,7 +31,10 @@
     scroll-padding-top: 5.5rem;
   }
 
-  h1, h2, h3, h4 {
+  h1,
+  h2,
+  h3,
+  h4 {
     font-family: var(--font-serif);
     text-wrap: balance;
   }
@@ -39,9 +48,40 @@
   }
 }
 
+/* Cursor-tracking radial spotlight strictly scoped to fine-pointer hover devices */
+.pointer-spotlight {
+  display: none;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .pointer-spotlight {
+    display: block;
+    background: radial-gradient(
+      540px circle at var(--spotlight-x, 50%) var(--spotlight-y, 20%),
+      rgba(217, 66, 30, 0.08),
+      transparent 65%
+    );
+    transition: opacity 220ms cubic-bezier(0.16, 1, 0.3, 1);
+  }
+
+  .pointer-spotlight-dark {
+    display: block;
+    background: radial-gradient(
+      520px circle at var(--spotlight-x, 50%) var(--spotlight-y, 50%),
+      rgba(232, 90, 52, 0.14),
+      transparent 62%
+    );
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   html {
     scroll-behavior: auto;
+  }
+
+  .pointer-spotlight,
+  .pointer-spotlight-dark {
+    display: none !important;
   }
 
   *,

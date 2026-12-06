@@ -1,4 +1,4 @@
-import { Lock } from 'lucide-react';
+import { Lock, MessageSquare } from 'lucide-react';
 import type { PageId } from '../data/partyplus';
 import { BrandMark } from './BrandMark';
 
@@ -7,15 +7,16 @@ interface FooterProps {
   onNavigate: (page: PageId) => void;
   onOpenEnquiry: () => void;
   onOpenTrackBooking: () => void;
+  onOpenEhiAssistant: () => void;
   onOpenOwnerPortal: () => void;
 }
 
 const FOOTER_LINKS: { id: PageId; label: string }[] = [
   { id: 'home', label: 'Home' },
-  { id: 'rentals', label: 'Browse Rentals' },
-  { id: 'how-it-works', label: 'How It Works' },
-  { id: 'packages', label: 'Packages' },
-  { id: 'about', label: 'About' },
+  { id: 'rentals', label: 'Rentals' },
+  { id: 'packages', label: 'Estimator' },
+  { id: 'how-it-works', label: 'Process' },
+  { id: 'about', label: 'Benin City' },
   { id: 'faq', label: 'FAQ' },
 ];
 
@@ -24,10 +25,11 @@ export function Footer({
   onNavigate,
   onOpenEnquiry,
   onOpenTrackBooking,
+  onOpenEhiAssistant,
   onOpenOwnerPortal,
 }: FooterProps) {
   return (
-    <footer className="border-t border-white/10 bg-[#11100F] pt-16 pb-28 text-[#FAF7F2] sm:pb-24">
+    <footer className="border-t border-white/10 bg-[#11100F] pt-14 pb-28 text-[#FAF7F2] sm:pb-24">
       <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
         <div className="grid grid-cols-1 gap-10 border-b border-white/12 pb-12 md:grid-cols-12 md:gap-8">
           {/* Brand & Owner Block */}
@@ -51,14 +53,14 @@ export function Footer({
             </div>
           </div>
 
-          {/* Multi-Page Quick Links */}
-          <div className="md:col-span-4">
+          {/* Quick Links */}
+          <div className="md:col-span-3">
             <p className="text-xs font-semibold tracking-[0.16em] text-[#FAF7F2]/60 uppercase">
               Quick Links
             </p>
             <nav
               aria-label="Footer navigation"
-              className="mt-4 grid grid-cols-2 gap-x-4 gap-y-2.5"
+              className="mt-4 grid grid-cols-2 gap-x-4 gap-y-1.5"
             >
               {FOOTER_LINKS.map((link) => {
                 const isActive = activePage === link.id;
@@ -68,7 +70,7 @@ export function Footer({
                     type="button"
                     aria-current={isActive ? 'page' : undefined}
                     onClick={() => onNavigate(link.id)}
-                    className={`w-fit text-left text-sm transition-colors duration-150 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#E85A34] rounded-xs ${
+                    className={`min-h-[38px] w-fit text-left text-sm transition-colors duration-150 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#E85A34] rounded-xs ${
                       isActive
                         ? 'font-semibold text-[#F08A6E]'
                         : 'text-[#FAF7F2]/80 hover:text-[#FAF7F2]'
@@ -81,14 +83,15 @@ export function Footer({
             </nav>
           </div>
 
-          {/* Direct Booking CTA */}
-          <div className="md:col-span-3">
+          {/* Direct Booking, Tracker & Assistant */}
+          <div className="md:col-span-4">
             <p className="text-xs font-semibold tracking-[0.16em] text-[#FAF7F2]/60 uppercase">
-              Bookings &amp; Enquiries
+              Bookings, Tracking &amp; Support
             </p>
             <p className="mt-4 text-sm leading-relaxed text-[#FAF7F2]/75">
-              Need chairs, canopies, tables, or backup power for your Benin City event? Log your
-              enquiry for direct review.
+              Submit an item request, track an existing{' '}
+              <span className="font-mono text-[#F08A6E]">PP-XXXXXXXX</span> quote, or chat with Ehi
+              for quick rental guidance.
             </p>
             <div className="mt-5 flex flex-wrap items-center gap-2.5">
               <button
@@ -96,7 +99,7 @@ export function Footer({
                 onClick={onOpenEnquiry}
                 className="inline-flex min-h-[44px] items-center justify-center rounded-md bg-[#D9421E] px-5 py-2.5 text-sm font-semibold text-[#FAF7F2] hover:bg-[#C43616] transition-colors duration-200 whitespace-nowrap cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FAF7F2]"
               >
-                Enquire / Book Now
+                Request Items
               </button>
               <button
                 type="button"
@@ -104,6 +107,14 @@ export function Footer({
                 className="inline-flex min-h-[44px] items-center justify-center rounded-md border border-white/25 px-4 py-2.5 text-sm font-medium text-[#FAF7F2] hover:border-[#FAF7F2] hover:bg-white/10 transition-colors duration-200 whitespace-nowrap cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#E85A34]"
               >
                 Track My Booking
+              </button>
+              <button
+                type="button"
+                onClick={onOpenEhiAssistant}
+                className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-md border border-white/20 px-4 py-2.5 text-sm font-medium text-[#FAF7F2]/88 hover:border-[#FAF7F2] hover:bg-white/10 transition-colors duration-200 whitespace-nowrap cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#E85A34]"
+              >
+                <MessageSquare className="h-4 w-4 text-[#E85A34]" aria-hidden="true" />
+                <span>Ask Ehi</span>
               </button>
             </div>
           </div>
@@ -120,7 +131,7 @@ export function Footer({
             <button
               type="button"
               onClick={onOpenOwnerPortal}
-              className="inline-flex min-h-[36px] items-center gap-1.5 py-1 text-xs font-medium text-[#FAF7F2]/72 hover:text-[#F08A6E] transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#E85A34] rounded-xs"
+              className="inline-flex min-h-[40px] items-center gap-1.5 py-1 text-xs font-medium text-[#FAF7F2]/75 hover:text-[#F08A6E] transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#E85A34] rounded-xs"
             >
               <Lock className="h-3 w-3 shrink-0" aria-hidden="true" />
               <span>Owner Portal</span>

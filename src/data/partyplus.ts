@@ -22,17 +22,26 @@ export type DeliveryAreaOption =
   | 'Ekehuan Road'
   | 'Other Benin City Area';
 
+export interface VerifiedCountChecklist {
+  deliveryChecks: string[];
+  returnChecks: string[];
+  damageTrackingRule: string;
+}
+
 export interface ServiceItem {
   id: string;
   index: string;
   title: string;
+  shortTitle: string;
   categoryLabel: string;
   description: string;
   buttonLabel: string;
   imageSrc: string;
+  fallbackImageSrc: string;
   imageAlt: string;
   preselectEquipment: EquipmentOption[];
   details: string[];
+  verifiedChecklist: VerifiedCountChecklist;
 }
 
 export interface BookingStep {
@@ -98,7 +107,7 @@ export const EVENT_TYPE_CONFIGS: EventTypeConfig[] = [
   {
     id: 'Wedding Reception',
     shortLabel: 'Wedding Reception',
-    chairStyleNote: 'Chiavari banquet chairs with seat cushions',
+    chairStyleNote: 'Sash-free champagne-gold Chiavari banquet chairs with seat cushions',
     guestsPerTable: 8,
     guestsPerCanopy: 45,
     chairBufferRatio: 1.08,
@@ -107,7 +116,7 @@ export const EVENT_TYPE_CONFIGS: EventTypeConfig[] = [
   {
     id: 'Burial / Thanksgiving',
     shortLabel: 'Burial / Thanksgiving',
-    chairStyleNote: 'Mix of Chiavari VIP seating & sturdy plastic chairs',
+    chairStyleNote: 'Mix of champagne-gold Chiavari seating & sturdy plastic chairs',
     guestsPerTable: 10,
     guestsPerCanopy: 50,
     chairBufferRatio: 1.1,
@@ -213,11 +222,19 @@ export function calculateEquipmentEstimate(
 }
 
 export const MEDIA_ASSETS = {
-  heroVideo: '/assets/aistudio/hero-video_40c13578.mp4',
-  heroPoster: '/assets/aistudio/hero-poster_be24051b.jpg',
-  serviceChairs: '/assets/aistudio/service-chairs_c8865496.jpg?v=2',
-  serviceCanopiesTables: '/assets/aistudio/service-canopies-tables_86407d7e.jpg',
-  serviceGenerator: '/assets/aistudio/service-generator_b53ea07c.jpg',
+  logo: '/logo.png',
+  logoFallback: '/assets/aistudio/logo_8f0c2bc9.png',
+  heroVideo: '/hero-video.mp4',
+  heroPoster: '/hero-poster.jpg',
+  heroPosterFallback: '/assets/aistudio/hero-poster_90cb3e21.jpg',
+  chairs: '/chairs.jpg',
+  chairsFallback: '/assets/aistudio/chairs_aa06d205.jpg',
+  canopies: '/canopies.jpg',
+  canopiesFallback: '/assets/aistudio/canopies_94c33e35.jpg',
+  tables: '/tables.jpg',
+  tablesFallback: '/assets/aistudio/tables_c6fde629.jpg',
+  generators: '/generators.jpg',
+  generatorsFallback: '/assets/aistudio/generators_10ea8c5d.jpg',
 } as const;
 
 export const EQUIPMENT_OPTIONS: EquipmentOption[] = [
@@ -243,76 +260,164 @@ export const SERVICES: ServiceItem[] = [
     id: 'chairs',
     index: '01',
     title: 'Banquet & Event Chairs',
+    shortTitle: 'Chairs',
     categoryLabel: 'Guest Seating',
     description:
-      'Sturdy, spotless plastic chairs and elegant Chiavari banquet chairs suited for weddings, receptions, church conventions, and outdoor celebrations.',
-    buttonLabel: 'Request Chair Quote',
-    imageSrc: MEDIA_ASSETS.serviceChairs,
+      'Sturdy, washed plastic chairs and sash-free champagne-gold Chiavari banquet chairs with seat cushions for weddings, church programmes, and receptions.',
+    buttonLabel: 'Request Chairs',
+    imageSrc: MEDIA_ASSETS.chairs,
+    fallbackImageSrc: MEDIA_ASSETS.chairsFallback,
     imageAlt:
-      'Rows of gold Chiavari banquet chairs with white cushions and emerald-green satin bows arranged outdoors for a Benin City celebration',
+      'Rows of clean sash-free champagne-gold Chiavari banquet chairs with white seat cushions arranged outdoors in Benin City',
     preselectEquipment: ['Banquet & Event Chairs'],
     details: [
-      'Chiavari banquet chairs with cushions',
-      'Durable event plastic chairs',
-      'Washed and inspected before dispatch',
+      'Sash-free champagne-gold Chiavari chairs',
+      'Durable washed event plastic chairs',
+      'Verified Count logged on delivery & pickup',
     ],
+    verifiedChecklist: {
+      deliveryChecks: [
+        'Count total stacked chairs and cushions at Aduwawa yard before loading',
+        'Verify clean frame condition and tie-on cushion count on arrival with client',
+        'Confirm exact chair count signed on the Verified Count slip upon drop-off',
+      ],
+      returnChecks: [
+        'Count every stacked chair and cushion during venue pickup before truck departure',
+        'Check for cracked frames, bent legs, or missing seat cushions',
+        'Log any missing or damaged units on the return Verified Count sheet',
+      ],
+      damageTrackingRule:
+        'Any missing or damaged chairs or cushions are documented directly during the return Verified Count check with the venue contact.',
+    },
   },
   {
-    id: 'canopies-tables',
+    id: 'canopies',
     index: '02',
-    title: 'Heavy-Duty Canopies & Event Tables',
-    categoryLabel: 'Shelter & Dining',
+    title: 'Heavy-Duty Canopies',
+    shortTitle: 'Canopies',
+    categoryLabel: 'Outdoor Shelter',
     description:
-      'Weather-shielding white event canopies paired with round and rectangular banquet tables for comfortable, shaded guest seating.',
-    buttonLabel: 'Request Canopy & Table Quote',
-    imageSrc: MEDIA_ASSETS.serviceCanopiesTables,
+      'High-peak white heavy-duty event canopies anchored securely for sun and rain protection across compounds, lawns, and open fields.',
+    buttonLabel: 'Request Canopies',
+    imageSrc: MEDIA_ASSETS.canopies,
+    fallbackImageSrc: MEDIA_ASSETS.canopiesFallback,
     imageAlt:
-      'Crisp white heavy-duty event canopies set up over round banquet tables on an outdoor lawn in Benin City',
-    preselectEquipment: ['Heavy-Duty Canopies', 'Event Tables'],
+      'Crisp white high-peak heavy-duty event canopies pitched cleanly over a green outdoor lawn in Benin City',
+    preselectEquipment: ['Heavy-Duty Canopies'],
     details: [
-      'Reinforced white outdoor canopies',
-      'Round & rectangular banquet tables',
-      'Steady setup for sun or rain',
+      'High-peak weather-shielding white roofs',
+      'Steel poles, drapes & weighted anchors',
+      'Verified Count logged on delivery & pickup',
     ],
+    verifiedChecklist: {
+      deliveryChecks: [
+        'Verify canopy roof tarps, upright poles, crossbars, and anchor weights loaded',
+        'Inspect canvas cleanliness and drape ties prior to pitching at venue',
+        'Confirm pitched canopy unit count with client on Verified Count log',
+      ],
+      returnChecks: [
+        'Count dismantled poles, roof tarps, drapes, and base weights after takedown',
+        'Inspect canvas for tears, scorch marks, or bent structural poles',
+        'Record any missing hardware or damaged panels on the return Verified Count log',
+      ],
+      damageTrackingRule:
+        'Poles, anchors, tarps, and drapes are counted out and counted back in; missing or damaged parts are logged before dispatch leaves.',
+    },
   },
   {
-    id: 'generator',
+    id: 'tables',
     index: '03',
-    title: 'Soundproof Event Generators',
-    categoryLabel: 'Uninterrupted Power',
+    title: 'Event Tables',
+    shortTitle: 'Tables',
+    categoryLabel: 'Dining & Setup',
     description:
-      'Dependable, low-noise backup power generators to keep lighting, sound systems, and cooling running seamlessly throughout your event.',
-    buttonLabel: 'Request Generator Quote',
-    imageSrc: MEDIA_ASSETS.serviceGenerator,
+      'Level, spotless round banquet tables and rectangular serving tables sized for formal dining, cake displays, and buffet lines.',
+    buttonLabel: 'Request Tables',
+    imageSrc: MEDIA_ASSETS.tables,
+    fallbackImageSrc: MEDIA_ASSETS.tablesFallback,
     imageAlt:
-      'Trailer-mounted white and emerald green soundproof event generator supplying power to an outdoor celebration',
+      'Round banquet event tables dressed with crisp white linen and surrounded by Chiavari chairs under white canopies',
+    preselectEquipment: ['Event Tables'],
+    details: [
+      'Round 8-seater & 10-seater banquet tables',
+      'Rectangular buffet & high-table options',
+      'Verified Count logged on delivery & pickup',
+    ],
+    verifiedChecklist: {
+      deliveryChecks: [
+        'Count round and rectangular tabletops plus folding leg locks before dispatch',
+        'Verify level surfaces and steady leg hinges on placement',
+        'Sign off delivered table quantity on the Verified Count slip',
+      ],
+      returnChecks: [
+        'Re-count every table and optional linen cloth during return collection',
+        'Check tabletop edges, hinges, and leg locks for breaks or burn damage',
+        'Document any missing or damaged tables on the return Verified Count checklist',
+      ],
+      damageTrackingRule:
+        'Each table is checked for sturdy hinges and clean surfaces at delivery and counted back at pickup to flag missing or damaged pieces.',
+    },
+  },
+  {
+    id: 'generators',
+    index: '04',
+    title: 'Soundproof Generators',
+    shortTitle: 'Generators',
+    categoryLabel: 'Silent Power',
+    description:
+      'Trailer-mounted acoustic-enclosure backup generators pre-tested for steady, low-noise power across lighting, DJ rigs, and chillers.',
+    buttonLabel: 'Request Generator',
+    imageSrc: MEDIA_ASSETS.generators,
+    fallbackImageSrc: MEDIA_ASSETS.generatorsFallback,
+    imageAlt:
+      'Trailer-mounted white soundproof event generator with heavy-duty power distribution cables ready at an outdoor celebration',
     preselectEquipment: ['Soundproof Generator'],
     details: [
-      'Low-noise acoustic enclosure',
-      'Stable output for DJ & lighting rigs',
-      'Pre-tested ahead of every event',
+      '20 kVA to 100 kVA+ soundproof units',
+      'Heavy-duty armored power cables included',
+      'Verified Count & meter check on pickup',
     ],
+    verifiedChecklist: {
+      deliveryChecks: [
+        'Log generator kVA unit ID, heavy-duty cable lengths, and changeover leads',
+        'Confirm oil, coolant, and test load operation upon venue placement',
+        'Confirm delivered power accessories on the Verified Count slip',
+      ],
+      returnChecks: [
+        'Verify generator unit return, distribution boxes, and full cable lengths',
+        'Inspect acoustic doors, trailer hitch, tires, and panel gauges',
+        'Log any missing power cables or physical damage on the return Verified Count sheet',
+      ],
+      damageTrackingRule:
+        'Generator unit, trailer fittings, and armored cable lengths are tallied on arrival and collection to catch missing leads or casing damage.',
+    },
   },
 ];
 
 export const BOOKING_STEPS: BookingStep[] = [
   {
     number: '01',
-    title: 'Tell Us Your Event Details',
+    title: 'Select or Estimate Equipment',
     description:
-      'Share your event date, Benin City delivery location, and equipment quantities via our enquiry form or live assistant Silva.',
+      'Choose your equipment (chairs with sash-free champagne-gold Chiavari styling, canopies, tables, and generators), calculate counts in our Estimator, and open the item-request form.',
   },
   {
     number: '02',
-    title: 'Logistics & Availability Check',
+    title: 'Submit Request & Get Reference',
     description:
-      'Mr. Ehi Osayande reviews your order and coordinates directly with our dispatch driver, Musa, to confirm availability and delivery scheduling.',
+      'Submit your booking request inside the item-request form—reviewing the form’s scheduling notice badge—to receive your PP-XXXXXXXX tracking reference.',
   },
   {
     number: '03',
-    title: 'Smooth Delivery & Pickup',
+    title: 'Ehi Confirms Dispatch With Driver',
     description:
-      'Clean equipment delivered to your venue in Benin City and collected promptly after your event wraps up.',
+      'Mr. Ehi Osayande checks yard availability and confirms logistics directly with driver Musa—never promising or guaranteeing a specific delivery time.',
+  },
+  {
+    number: '04',
+    title: 'Verified Count Delivery & Return',
+    description:
+      'Complete the Verified Count check at delivery and again at pickup/return, clearly accounting for any missing or damaged items.',
   },
 ];
 
@@ -325,12 +430,12 @@ export const TRUST_PILLARS: TrustPillar[] = [
   {
     title: 'Transparent, Straightforward Quotes',
     description:
-      'Clear itemized pricing based on your quantities and Benin City venue location, with no surprise add-ons on the morning of your occasion.',
+      'Clear itemized pricing in Naira (₦) based on your quantities and Benin City venue location, shared directly before dispatch.',
   },
   {
-    title: 'Direct Owner Accountability',
+    title: 'Verified Count & Owner Accountability',
     description:
-      'Mr. Ehi Osayande oversees every reservation personally and aligns transport directly through our dispatch team so nothing falls through the cracks.',
+      'Mr. Ehi Osayande oversees every reservation personally, pairs Verified Count checks on every dispatch, and confirms routing directly with the driver.',
   },
 ];
 
@@ -378,7 +483,7 @@ export const SERVICE_AREAS: ServiceAreaItem[] = [
     generatorPlacement:
       'Set generators on firm ground at the rear perimeter of the hall or open field, keeping heavy-duty power cables neatly routed away from guest walkways.',
     venueAccess:
-      'Benin-Lagos Expressway traffic near Ugbowo peaks mid-morning and late afternoon; booking early lets Mr. Ehi plan smooth routing with our dispatch team.',
+      'Benin-Lagos Expressway traffic near Ugbowo peaks mid-morning and late afternoon; booking early lets Mr. Ehi plan smooth routing with our driver.',
   },
   {
     name: 'Sapele Road',
@@ -447,30 +552,30 @@ export const FAQ_ITEMS: FaqItem[] = [
     id: 'equipment',
     question: 'What equipment does PartyPlus Rentals supply?',
     answer:
-      'We supply clean, sturdy plastic chairs and elegant Chiavari banquet chairs, heavy-duty white outdoor canopies, round and rectangular event tables, and dependable low-noise soundproof generators. Everything is maintained at our Aduwawa base and inspected ahead of every event.',
+      'We supply clean plastic chairs and gold Chiavari banquet chairs, heavy-duty white outdoor canopies, round and rectangular event tables, and dependable low-noise soundproof generators. Everything is maintained at our Aduwawa yard and tracked with a Verified Count check before dispatch.',
   },
   {
     id: 'areas',
     question: 'Which areas in Benin City do you deliver to?',
     answer:
-      'From our headquarters in Aduwawa, we deliver across Benin City—including GRA, Ugbowo, Sapele Road, Airport Road, Ihama, Ekehuan Road, Ikpoba Hill, and surrounding Benin City neighbourhoods. Simply select your area or specify your venue address in the enquiry form.',
-  },
-  {
-    id: 'advance-booking',
-    question: 'How far in advance should I book?',
-    answer:
-      'For weekend weddings, traditional marriages, burials, and large church programmes, booking 1 to 3 weeks ahead helps secure your exact chair styles, canopy count, and generator capacity. Mid-week and smaller gatherings can often be arranged on shorter notice depending on stock availability.',
+      'From our hub in Aduwawa, we deliver across Benin City—including GRA, Ugbowo, Sapele Road, Airport Road, Ihama, Ekehuan Road, Ikpoba Hill, and surrounding Benin City neighbourhoods. Select your area in the item-request form for accurate routing.',
   },
   {
     id: 'delivery-times',
     question: 'How are delivery times confirmed?',
     answer:
-      'We never issue automated delivery-hour promises. Once your enquiry is logged, Mr. Ehi Osayande reviews your order and coordinates directly with our dispatch team to confirm realistic routing and exact delivery and pickup timing for your venue.',
+      'Delivery times are never promised automatically online. Once your request is logged, Mr. Ehi Osayande checks stock and confirms delivery and pickup routing directly with the driver before sharing your confirmed window.',
   },
   {
-    id: 'urgent-orders',
-    question: 'What if I have an urgent next-day order or need help with an active booking?',
+    id: 'verified-count',
+    question: 'How does the Verified Count checklist work?',
     answer:
-      'Submit the enquiry form right away and toggle "Urgent / Event Within 48 Hours" (or reach out via Silva, our virtual assistant). Mr. Ehi Osayande prioritizes time-sensitive Benin City requests and will verify immediate dispatch availability through driver coordination before getting back to you.',
+      'On delivery and again on return pickup, quantities of chairs, canopies, tables, and generator cables are counted and confirmed against your Verified Count record so any missing or damaged items are spotted clearly and fairly.',
+  },
+  {
+    id: 'tracking-support',
+    question: 'How can I check my quote or talk to the assistant?',
+    answer:
+      'After submitting an item request, you receive a PP-XXXXXXXX reference code. Use Track My Booking on this page to check your Naira quote and status anytime, or open the Ehi assistant for quick answers about equipment sizing and Benin City logistics.',
   },
 ];

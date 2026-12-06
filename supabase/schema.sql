@@ -1,5 +1,5 @@
--- PartyPlus Rentals — Supabase `bookings` table schema
--- Run this in your Supabase SQL Editor to enable cross-device booking sync and tracking.
+-- PartyPlus Rentals — Supabase `bookings` table schema & permissions
+-- Run this complete script in your Supabase SQL Editor to enable cross-device booking sync and tracking.
 
 create table if not exists public.bookings (
   id uuid primary key default gen_random_uuid(),
@@ -24,6 +24,11 @@ create index if not exists bookings_created_at_idx
 
 create index if not exists bookings_reference_code_idx
   on public.bookings (reference_code);
+
+-- Required Postgres table & schema grants for Supabase browser anon/authenticated roles
+grant usage on schema public to anon, authenticated;
+grant select, insert, update on table public.bookings to anon, authenticated;
+grant all on table public.bookings to service_role;
 
 alter table public.bookings enable row level security;
 

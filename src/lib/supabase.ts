@@ -1,26 +1,56 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 
-const rawUrl = import.meta.env.VITE_SUPABASE_URL;
-const rawAnonKey = import.meta.env.VITE_SUPABASE_ANON_KEY;
+function stripWrappingQuotes(value: string): string {
+  return value.trim().replace(/^['"]+|['"]+$/g, '').trim();
+}
 
-const supabaseUrl = typeof rawUrl === 'string' ? rawUrl.trim() : '';
-const supabaseAnonKey = typeof rawAnonKey === 'string' ? rawAnonKey.trim() : '';
+export function normalizeSupabaseUrl(raw: unknown): string {
+  if (typeof raw !== 'string') return '';
+  let cleaned = stripWrappingQuotes(raw);
+  if (!cleaned) return '';
 
-function isValidHttpUrl(value: string): boolean {
-  if (!value) return false;
+  if (!/^[a-zA-Z][a-zA-Z\d+\-.]*:\/\//.test(cleaned)) {
+    cleaned = `https://${cleaned}`;
+  }
+
   try {
-    const parsed = new URL(value);
-    return parsed.protocol === 'https:' || parsed.protocol === 'http:';
+    const parsed = new URL(cleaned);
+    if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
+      return '';
+    }
+
+    const pathname = parsed.pathname.replace(/\/+$/, '');
+    const isSupabaseHost =
+      parsed.hostname.endsWith('.supabase.co') ||
+      parsed.hostname.endsWith('.supabase.in');
+    const hasSupabaseServicePrefix =
+      /^\/(rest|auth|storage|realtime|functions|graphql)(\/v\d+)?\b/i.test(pathname);
+
+    if (!pathname || isSupabaseHost || hasSupabaseServicePrefix) {
+      return parsed.origin;
+    }
+
+    return `${parsed.origin}${pathname}`;
   } catch {
-    return false;
+    return '';
   }
 }
 
+const rawUrl = import.meta.env.VITE_SUPABASE_URL;
+const rawAnonKey = import.meta.env.VITE_SUPABASE_ANON_KEY;
+
+const supabaseUrl = normalizeSupabaseUrl(rawUrl);
+const supabaseAnonKey =
+  typeof rawAnonKey === 'string' ? stripWrappingQuotes(rawAnonKey) : '';
+
 export const isSupabaseConfigured =
-  isValidHttpUrl(supabaseUrl) && supabaseAnonKey.length > 0;
+  supabaseUrl.length > 0 && supabaseAnonKey.length > 0;
 
 export const supabase: SupabaseClient | null = isSupabaseConfigured
   ? createClient(supabaseUrl, supabaseAnonKey, {
+      db: {
+        schema: 'public',
+      },
       auth: {
         persistSession: false,
         autoRefreshToken: false,

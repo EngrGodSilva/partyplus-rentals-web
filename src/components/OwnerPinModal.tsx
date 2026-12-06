@@ -1,15 +1,21 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import { AlertCircle, Lock, X } from 'lucide-react';
+import { AlertCircle, Home, Lock, X } from 'lucide-react';
 import { OWNER_DEMO_PIN } from '../data/dashboardStore';
 
 interface OwnerPinModalProps {
   isOpen: boolean;
   onClose: () => void;
+  onGoHome: () => void;
   onSuccess: () => void;
 }
 
-export function OwnerPinModal({ isOpen, onClose, onSuccess }: OwnerPinModalProps) {
+export function OwnerPinModal({
+  isOpen,
+  onClose,
+  onGoHome,
+  onSuccess,
+}: OwnerPinModalProps) {
   const [pin, setPin] = useState('');
   const [error, setError] = useState('');
   const inputRef = useRef<HTMLInputElement>(null);
@@ -79,7 +85,7 @@ export function OwnerPinModal({ isOpen, onClose, onSuccess }: OwnerPinModalProps
             transition={{ duration: 0.3, ease: [0.16, 1, 0.3, 1] }}
             className="relative z-10 w-full max-w-md overflow-hidden rounded-xl border border-[#1E1D1B]/20 bg-[#FAF7F2] shadow-2xl"
           >
-            <div className="flex items-start justify-between gap-4 bg-[#181715] px-6 py-5 text-[#FAF7F2]">
+            <div className="flex items-start justify-between gap-3 bg-[#181715] px-5 py-4 text-[#FAF7F2] sm:px-6 sm:py-5">
               <div className="flex items-start gap-3">
                 <span className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-md border border-[#E85A34]/45 bg-[#11100F] text-[#E85A34]">
                   <Lock className="h-4 w-4" aria-hidden="true" />
@@ -97,20 +103,34 @@ export function OwnerPinModal({ isOpen, onClose, onSuccess }: OwnerPinModalProps
                 </div>
               </div>
 
-              <button
-                type="button"
-                onClick={onClose}
-                aria-label="Close owner login modal"
-                className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-md border border-white/20 text-[#FAF7F2] hover:bg-white/10 transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#E85A34]"
-              >
-                <X className="h-4 w-4" />
-              </button>
+              <div className="flex items-center gap-1.5 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => {
+                    onClose();
+                    onGoHome();
+                  }}
+                  aria-label="Return to Home landing page"
+                  className="inline-flex h-9 items-center justify-center gap-1 rounded-md border border-white/20 px-2.5 text-xs font-medium text-[#FAF7F2] hover:bg-white/10 transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#E85A34]"
+                >
+                  <Home className="h-3.5 w-3.5 text-[#E85A34]" aria-hidden="true" />
+                  <span>Home</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={onClose}
+                  aria-label="Close owner login modal"
+                  className="inline-flex h-9 w-9 items-center justify-center rounded-md border border-white/20 text-[#FAF7F2] hover:bg-white/10 transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#E85A34]"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
             </div>
 
             <form onSubmit={handleSubmit} className="space-y-5 p-6">
               <p className="text-sm leading-relaxed text-[#5C5852]">
                 Authorized access only. Enter your 4-digit Owner PIN to manage enquiries, custom
-                quotes, and Benin City dispatch coordination.
+                quotes, Verified Count checklists, and Benin City dispatch coordination.
               </p>
 
               <div>

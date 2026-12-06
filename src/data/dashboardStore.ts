@@ -14,6 +14,17 @@ export const ORDER_STATUS_OPTIONS: OrderStatus[] = [
   'Completed',
 ];
 
+export interface VerifiedCountTracking {
+  deliveryVerified: boolean;
+  returnVerified: boolean;
+  driverAssigned: string;
+  deliveredSummary: string;
+  missingItemsCount: number;
+  damagedItemsCount: number;
+  conditionNote: string;
+  updatedAt?: string;
+}
+
 export interface EnquiryRecord {
   id: string; // Reference code e.g. PP-MX7PGC9Y
   submittedAt: string;
@@ -29,6 +40,7 @@ export interface EnquiryRecord {
   status: OrderStatus;
   quoteAmountNgn: string;
   dispatchNotes: string;
+  verifiedCount?: VerifiedCountTracking;
 }
 
 export interface InventoryItem {
@@ -59,7 +71,59 @@ export interface SupabaseBookingRow {
 
 export const ENQUIRIES_STORAGE_KEY = 'partyplus_enquiries';
 export const INVENTORY_STORAGE_KEY = 'partyplus_inventory';
+export const VERIFIED_COUNTS_STORAGE_KEY = 'partyplus_verified_counts';
 export const OWNER_DEMO_PIN = '2026';
+
+export function getDefaultVerifiedCount(): VerifiedCountTracking {
+  return {
+    deliveryVerified: false,
+    returnVerified: false,
+    driverAssigned: 'Musa',
+    deliveredSummary: '',
+    missingItemsCount: 0,
+    damagedItemsCount: 0,
+    conditionNote: '',
+  };
+}
+
+function loadVerifiedCountMap(): Record<string, VerifiedCountTracking> {
+  try {
+    const raw = window.localStorage.getItem(VERIFIED_COUNTS_STORAGE_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === 'object' ? (parsed as Record<string, VerifiedCountTracking>) : {};
+  } catch {
+    return {};
+  }
+}
+
+export function saveVerifiedCountForOrder(
+  referenceCode: string,
+  tracking: VerifiedCountTracking
+): void {
+  try {
+    const map = loadVerifiedCountMap();
+    map[referenceCode.toUpperCase()] = {
+      ...tracking,
+      updatedAt: new Date().toISOString(),
+    };
+    window.localStorage.setItem(VERIFIED_COUNTS_STORAGE_KEY, JSON.stringify(map));
+  } catch {
+    // Gracefully skip if storage is unavailable
+  }
+}
+
+export function getVerifiedCountForOrder(referenceCode: string): VerifiedCountTracking {
+  const map = loadVerifiedCountMap();
+  const stored = map[referenceCode.toUpperCase()];
+  if (stored) {
+    return {
+      ...getDefaultVerifiedCount(),
+      ...stored,
+    };
+  }
+  return getDefaultVerifiedCount();
+}
 
 export function generateReferenceCode(): string {
   const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -154,6 +218,15 @@ export function getSeedEnquiries(): EnquiryRecord[] {
       status: 'Pending Review',
       quoteAmountNgn: '',
       dispatchNotes: '',
+      verifiedCount: {
+        deliveryVerified: false,
+        returnVerified: false,
+        driverAssigned: 'Musa',
+        deliveredSummary: '120 Chairs · 3 Canopies · 12 Tables',
+        missingItemsCount: 0,
+        damagedItemsCount: 0,
+        conditionNote: '',
+      },
     },
     {
       id: 'PP-BC2602GR',
@@ -175,7 +248,16 @@ export function getSeedEnquiries(): EnquiryRecord[] {
       status: 'Confirmed',
       quoteAmountNgn: '685000',
       dispatchNotes:
-        'Confirmed after checking with dispatch driver: Truck 1 + generator trailer cleared for estate gate entry. Delivery & pickup schedule agreed directly with host.',
+        'Confirmed after checking with driver Musa: Truck 1 + generator trailer cleared for estate gate entry. Delivery & pickup schedule agreed directly with host.',
+      verifiedCount: {
+        deliveryVerified: true,
+        returnVerified: false,
+        driverAssigned: 'Musa',
+        deliveredSummary: '300 Chiavari Chairs · 7 Canopies · 36 Tables · 60 kVA Gen',
+        missingItemsCount: 0,
+        damagedItemsCount: 0,
+        conditionNote: 'Delivery tally signed at gate.',
+      },
     },
     {
       id: 'PP-BC2603UG',
@@ -192,7 +274,16 @@ export function getSeedEnquiries(): EnquiryRecord[] {
       status: 'Quoted',
       quoteAmountNgn: '340000',
       dispatchNotes:
-        'Itemized quote shared by Mr. Ehi. Awaiting deposit confirmation before confirming delivery window with dispatch driver.',
+        'Itemized quote shared by Mr. Ehi. Awaiting deposit confirmation before confirming delivery window with driver Musa.',
+      verifiedCount: {
+        deliveryVerified: false,
+        returnVerified: false,
+        driverAssigned: 'Musa',
+        deliveredSummary: '250 Chairs · 5 Canopies · 40 kVA Gen',
+        missingItemsCount: 0,
+        damagedItemsCount: 0,
+        conditionNote: '',
+      },
     },
   ];
 }
@@ -260,8 +351,10 @@ export function normalizeStatus(rawStatus: unknown): OrderStatus {
 }
 
 function normalizeRecord(raw: Partial<EnquiryRecord>): EnquiryRecord {
+  const id = raw.id || generateReferenceCode();
+  const storedVerified = getVerifiedCountForOrder(id);
   return {
-    id: raw.id || generateReferenceCode(),
+    id,
     submittedAt: raw.submittedAt || new Date().toISOString(),
     fullName: raw.fullName || 'Unnamed Client',
     phone: raw.phone || '',
@@ -279,6 +372,9 @@ function normalizeRecord(raw: Partial<EnquiryRecord>): EnquiryRecord {
         ? raw.quoteAmountNgn.replace(/[^\d]/g, '')
         : '',
     dispatchNotes: typeof raw.dispatchNotes === 'string' ? raw.dispatchNotes : '',
+    verifiedCount: raw.verifiedCount
+      ? { ...getDefaultVerifiedCount(), ...raw.verifiedCount }
+      : storedVerified,
   };
 }
 
@@ -304,6 +400,7 @@ function mapSupabaseRowToEnquiry(row: SupabaseBookingRow): EnquiryRecord {
     status: normalizeStatus(row.status),
     quoteAmountNgn: quoteDigits,
     dispatchNotes: row.owner_note || '',
+    verifiedCount: getVerifiedCountForOrder(row.reference_code),
   };
 }
 
@@ -336,6 +433,9 @@ export function saveEnquiries(records: EnquiryRecord[]): void {
 }
 
 export function upsertLocalEnquiry(record: EnquiryRecord): EnquiryRecord[] {
+  if (record.verifiedCount) {
+    saveVerifiedCountForOrder(record.id, record.verifiedCount);
+  }
   const existing = loadEnquiries();
   const idx = existing.findIndex(
     (item) => item.id.toUpperCase() === record.id.toUpperCase()
@@ -348,12 +448,19 @@ export function upsertLocalEnquiry(record: EnquiryRecord): EnquiryRecord[] {
   return next;
 }
 
+function formatSupabaseErrorMessage(rawMessage: string): string {
+  const trimmed = (rawMessage || '').trim();
+  if (/permission denied/i.test(trimmed)) {
+    return 'Permission denied for table bookings — run supabase/schema.sql in your Supabase SQL Editor to grant table & RLS access.';
+  }
+  return trimmed || 'Unable to reach Supabase';
+}
+
 export async function createBookingRecord(record: EnquiryRecord): Promise<{
   record: EnquiryRecord;
   source: 'supabase' | 'local';
   errorMessage?: string;
 }> {
-  // Always persist locally as well so offline/fallback lookups never fail
   upsertLocalEnquiry(record);
 
   if (!supabase) {
@@ -384,20 +491,28 @@ export async function createBookingRecord(record: EnquiryRecord): Promise<{
       .single();
 
     if (error) {
-      console.error('Supabase booking insert error:', error.message);
+      const formatted = formatSupabaseErrorMessage(error.message);
+      console.warn('Supabase booking insert fallback to local:', formatted);
       return {
         record,
         source: 'local',
-        errorMessage: error.message,
+        errorMessage: formatted,
       };
     }
 
-    const mapped = data ? mapSupabaseRowToEnquiry(data as SupabaseBookingRow) : record;
+    const mapped = data
+      ? {
+          ...mapSupabaseRowToEnquiry(data as SupabaseBookingRow),
+          verifiedCount: record.verifiedCount ?? getVerifiedCountForOrder(record.id),
+        }
+      : record;
     upsertLocalEnquiry(mapped);
     return { record: mapped, source: 'supabase' };
   } catch (err) {
-    const msg = err instanceof Error ? err.message : 'Supabase insert failed';
-    console.error('Supabase booking insert exception:', msg);
+    const msg = formatSupabaseErrorMessage(
+      err instanceof Error ? err.message : 'Supabase insert failed'
+    );
+    console.warn('Supabase booking insert exception fallback:', msg);
     return { record, source: 'local', errorMessage: msg };
   }
 }
@@ -418,11 +533,12 @@ export async function fetchAllBookings(): Promise<{
       .order('created_at', { ascending: false });
 
     if (error) {
-      console.error('Supabase bookings fetch error:', error.message);
+      const formatted = formatSupabaseErrorMessage(error.message);
+      console.warn('Supabase bookings fetch fallback to local:', formatted);
       return {
         records: loadEnquiries(),
         source: 'local',
-        errorMessage: error.message,
+        errorMessage: formatted,
       };
     }
 
@@ -436,8 +552,10 @@ export async function fetchAllBookings(): Promise<{
 
     return { records: mapped, source: 'supabase' };
   } catch (err) {
-    const msg = err instanceof Error ? err.message : 'Unable to reach Supabase';
-    console.error('Supabase bookings fetch exception:', msg);
+    const msg = formatSupabaseErrorMessage(
+      err instanceof Error ? err.message : 'Unable to reach Supabase'
+    );
+    console.warn('Supabase bookings fetch exception fallback:', msg);
     return {
       records: loadEnquiries(),
       source: 'local',
@@ -451,6 +569,9 @@ export async function updateBookingRecord(updated: EnquiryRecord): Promise<{
   source: 'supabase' | 'local';
   errorMessage?: string;
 }> {
+  if (updated.verifiedCount) {
+    saveVerifiedCountForOrder(updated.id, updated.verifiedCount);
+  }
   upsertLocalEnquiry(updated);
 
   if (!supabase) {
@@ -475,16 +596,16 @@ export async function updateBookingRecord(updated: EnquiryRecord): Promise<{
       .maybeSingle();
 
     if (error) {
-      console.error('Supabase booking update error:', error.message);
+      const formatted = formatSupabaseErrorMessage(error.message);
+      console.warn('Supabase booking update fallback to local:', formatted);
       return {
         record: updated,
         source: 'local',
-        errorMessage: error.message,
+        errorMessage: formatted,
       };
     }
 
     if (!data) {
-      // Row might only exist in localStorage (e.g. local seed); insert it on publish
       const { data: insertedData, error: insertError } = await supabase
         .from('bookings')
         .upsert(
@@ -509,27 +630,36 @@ export async function updateBookingRecord(updated: EnquiryRecord): Promise<{
         .maybeSingle();
 
       if (insertError) {
-        console.error('Supabase booking upsert error:', insertError.message);
+        const formatted = formatSupabaseErrorMessage(insertError.message);
+        console.warn('Supabase booking upsert fallback to local:', formatted);
         return {
           record: updated,
           source: 'local',
-          errorMessage: insertError.message,
+          errorMessage: formatted,
         };
       }
 
       const synced = insertedData
-        ? mapSupabaseRowToEnquiry(insertedData as SupabaseBookingRow)
+        ? {
+            ...mapSupabaseRowToEnquiry(insertedData as SupabaseBookingRow),
+            verifiedCount: updated.verifiedCount ?? getVerifiedCountForOrder(updated.id),
+          }
         : updated;
       upsertLocalEnquiry(synced);
       return { record: synced, source: 'supabase' };
     }
 
-    const mapped = mapSupabaseRowToEnquiry(data as SupabaseBookingRow);
+    const mapped = {
+      ...mapSupabaseRowToEnquiry(data as SupabaseBookingRow),
+      verifiedCount: updated.verifiedCount ?? getVerifiedCountForOrder(updated.id),
+    };
     upsertLocalEnquiry(mapped);
     return { record: mapped, source: 'supabase' };
   } catch (err) {
-    const msg = err instanceof Error ? err.message : 'Supabase update failed';
-    console.error('Supabase booking update exception:', msg);
+    const msg = formatSupabaseErrorMessage(
+      err instanceof Error ? err.message : 'Supabase update failed'
+    );
+    console.warn('Supabase booking update exception fallback:', msg);
     return { record: updated, source: 'local', errorMessage: msg };
   }
 }
@@ -539,7 +669,7 @@ export async function fetchBookingByReferenceCode(rawCode: string): Promise<{
   source: 'supabase' | 'local';
   errorMessage?: string;
 }> {
-  const normalizedCode = rawCode.trim().toUpperCase();
+  const normalizedCode = rawCode.trim().toUpperCase().replace(/[^A-Z0-9-]/g, '');
   if (!normalizedCode) {
     return { record: null, source: supabase ? 'supabase' : 'local' };
   }
@@ -559,11 +689,14 @@ export async function fetchBookingByReferenceCode(rawCode: string): Promise<{
       }
 
       if (error) {
-        console.error('Supabase tracking lookup error:', error.message);
+        console.warn(
+          'Supabase tracking lookup fallback to local:',
+          formatSupabaseErrorMessage(error.message)
+        );
       }
     } catch (err) {
-      console.error(
-        'Supabase tracking lookup exception:',
+      console.warn(
+        'Supabase tracking lookup exception fallback:',
         err instanceof Error ? err.message : 'Lookup failed'
       );
     }
@@ -703,23 +836,36 @@ export function exportEnquiriesToCsv(records: EnquiryRecord[]): void {
     'Status',
     'Quote Amount (NGN)',
     'Dispatch Coordination Notes',
+    'Driver Assigned',
+    'Delivery Verified Count',
+    'Return Verified Count',
+    'Missing Items',
+    'Damaged Items',
   ];
 
-  const rows = records.map((record) => [
-    record.id,
-    record.submittedAt,
-    record.fullName,
-    record.phone,
-    record.email,
-    record.eventDate,
-    record.deliveryArea,
-    record.isUrgent ? 'YES' : 'NO',
-    record.equipment.join('; '),
-    record.notes || record.equipmentDetailsText || '',
-    record.status,
-    record.quoteAmountNgn ? formatNaira(record.quoteAmountNgn) : '',
-    record.dispatchNotes,
-  ]);
+  const rows = records.map((record) => {
+    const vc = record.verifiedCount ?? getDefaultVerifiedCount();
+    return [
+      record.id,
+      record.submittedAt,
+      record.fullName,
+      record.phone,
+      record.email,
+      record.eventDate,
+      record.deliveryArea,
+      record.isUrgent ? 'YES' : 'NO',
+      record.equipment.join('; '),
+      record.notes || record.equipmentDetailsText || '',
+      record.status,
+      record.quoteAmountNgn ? formatNaira(record.quoteAmountNgn) : '',
+      record.dispatchNotes,
+      vc.driverAssigned || 'Musa',
+      vc.deliveryVerified ? 'Verified' : 'Pending',
+      vc.returnVerified ? 'Verified' : 'Pending',
+      String(vc.missingItemsCount || 0),
+      String(vc.damagedItemsCount || 0),
+    ];
+  });
 
   const csvLines = [
     headers.map(escapeCsvCell).join(','),

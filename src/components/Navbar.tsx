@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import { Menu, X } from 'lucide-react';
+import { Home, Menu, X } from 'lucide-react';
 import type { PageId } from '../data/partyplus';
 import { BrandMark } from './BrandMark';
 
@@ -13,10 +13,10 @@ interface NavbarProps {
 
 const NAV_ITEMS: { id: PageId; label: string }[] = [
   { id: 'home', label: 'Home' },
-  { id: 'rentals', label: 'Browse Rentals' },
-  { id: 'how-it-works', label: 'How It Works' },
-  { id: 'packages', label: 'Packages' },
-  { id: 'about', label: 'About' },
+  { id: 'rentals', label: 'Rentals' },
+  { id: 'packages', label: 'Estimator' },
+  { id: 'how-it-works', label: 'Process' },
+  { id: 'about', label: 'Benin City' },
   { id: 'faq', label: 'FAQ' },
 ];
 
@@ -72,23 +72,23 @@ export function Navbar({
         activePage === 'home' ? 'fixed inset-x-0 top-0' : 'sticky top-0'
       } z-40 transition-colors duration-300 ${
         useTransparentOverHero
-          ? 'bg-gradient-to-b from-[#11100F]/85 via-[#11100F]/45 to-transparent'
+          ? 'bg-gradient-to-b from-[#11100F]/88 via-[#11100F]/52 to-transparent'
           : 'border-b border-white/10 bg-[#181715]/96 backdrop-blur-md shadow-sm'
       }`}
     >
-      <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-6 px-4 sm:px-6 lg:h-[74px] lg:px-8">
+      <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-4 px-4 sm:px-6 lg:h-[74px] lg:gap-8 lg:px-8">
         <button
           type="button"
           onClick={() => handleSelectPage('home')}
           aria-label="PartyPlus Rentals — Home"
           className="cursor-pointer rounded-sm text-left focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#E85A34]"
         >
-          <BrandMark tone="light" showSubtitle />
+          <BrandMark tone="light" showSubtitle={false} />
         </button>
 
         <nav
           aria-label="Primary"
-          className="hidden lg:flex items-center gap-6 xl:gap-8"
+          className="hidden lg:flex items-center gap-6 xl:gap-7"
         >
           {NAV_ITEMS.map((item) => {
             const isActive = activePage === item.id;
@@ -101,7 +101,7 @@ export function Navbar({
                 className={`relative py-2 text-sm font-medium transition-colors duration-200 whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#E85A34] rounded-xs ${
                   isActive
                     ? 'text-[#FAF7F2] font-semibold'
-                    : 'text-[#FAF7F2]/78 hover:text-[#FAF7F2]'
+                    : 'text-[#FAF7F2]/80 hover:text-[#FAF7F2]'
                 }`}
               >
                 <span>{item.label}</span>
@@ -118,21 +118,33 @@ export function Navbar({
           })}
         </nav>
 
-        <div className="flex items-center gap-2.5 shrink-0">
+        <div className="flex items-center gap-2 shrink-0">
+          {activePage !== 'home' && (
+            <button
+              type="button"
+              onClick={() => handleSelectPage('home')}
+              aria-label="Return to Home landing page"
+              className="inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-md border border-white/25 px-3 py-2 text-xs sm:text-sm font-medium text-[#FAF7F2] hover:bg-white/10 transition-colors whitespace-nowrap shrink-0 lg:hidden cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#E85A34]"
+            >
+              <Home className="h-3.5 w-3.5 text-[#E85A34]" aria-hidden="true" />
+              <span>Home</span>
+            </button>
+          )}
+
           <button
             type="button"
             onClick={onOpenTrackBooking}
-            className="hidden lg:inline-flex min-h-[42px] items-center justify-center rounded-md border border-white/25 px-4 py-2 text-sm font-medium text-[#FAF7F2] hover:border-[#FAF7F2] hover:bg-white/10 transition-all duration-200 whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#E85A34]"
+            className="hidden lg:inline-flex min-h-[44px] items-center justify-center rounded-md border border-white/25 px-4 py-2 text-sm font-medium text-[#FAF7F2] hover:border-[#FAF7F2] hover:bg-white/10 transition-all duration-200 whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#E85A34]"
           >
-            Track My Booking
+            Track Booking
           </button>
 
           <button
             type="button"
             onClick={onOpenEnquiry}
-            className="hidden lg:inline-flex min-h-[42px] items-center justify-center rounded-md bg-[#D9421E] px-5 py-2.5 text-sm font-semibold text-[#FAF7F2] hover:bg-[#C43616] hover:-translate-y-0.5 active:translate-y-0 transition-all duration-200 whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FAF7F2]"
+            className="hidden lg:inline-flex min-h-[44px] items-center justify-center rounded-md bg-[#D9421E] px-5 py-2.5 text-sm font-semibold text-[#FAF7F2] hover:bg-[#C43616] hover:-translate-y-0.5 active:translate-y-0 transition-all duration-200 whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FAF7F2]"
           >
-            Enquire / Book Now
+            Request Items
           </button>
 
           <button
@@ -155,7 +167,7 @@ export function Navbar({
             initial={{ opacity: 0, y: -8 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -8 }}
-            transition={{ duration: 0.28, ease: [0.16, 1, 0.3, 1] }}
+            transition={{ duration: 0.25, ease: [0.16, 1, 0.3, 1] }}
             className="border-t border-white/10 bg-[#181715] px-4 pb-6 pt-3 shadow-lg lg:hidden"
           >
             <nav aria-label="Mobile" className="flex flex-col divide-y divide-white/10">
@@ -190,7 +202,7 @@ export function Navbar({
                 onClick={handleMobileEnquire}
                 className="flex min-h-[48px] w-full items-center justify-center rounded-md bg-[#D9421E] px-5 py-3 text-sm font-semibold text-[#FAF7F2] hover:bg-[#C43616] transition-colors cursor-pointer"
               >
-                Enquire / Book Now
+                Request Items
               </button>
               <button
                 type="button"

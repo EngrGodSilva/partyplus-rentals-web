@@ -5,6 +5,7 @@ import {
   CheckCircle2,
   Clock,
   FileText,
+  Home,
   Loader2,
   MessageCircle,
   RefreshCw,
@@ -25,6 +26,7 @@ interface TrackBookingModalProps {
   isOpen: boolean;
   initialReferenceCode?: string;
   onClose: () => void;
+  onGoHome: () => void;
 }
 
 function StatusBadge({ status }: { status: OrderStatus }) {
@@ -67,6 +69,7 @@ export function TrackBookingModal({
   isOpen,
   initialReferenceCode = '',
   onClose,
+  onGoHome,
 }: TrackBookingModalProps) {
   const [referenceInput, setReferenceInput] = useState(initialReferenceCode);
   const [loading, setLoading] = useState(false);
@@ -129,12 +132,12 @@ export function TrackBookingModal({
   const renderDeliveryNote = (record: EnquiryRecord) => {
     const hasOwnerNote = Boolean(record.dispatchNotes.trim());
     if (record.status === 'Pending Review' && !hasOwnerNote) {
-      return 'Awaiting confirmation — delivery windows are never automated and are only posted after Mr. Ehi checks availability with our dispatch driver.';
+      return 'Awaiting confirmation — delivery times are never promised online and are only posted after Mr. Ehi Osayande confirms availability with the driver.';
     }
     if (hasOwnerNote) {
       return record.dispatchNotes;
     }
-    return 'Quote shared — exact delivery schedule will appear here once Mr. Ehi confirms routing with our dispatch driver.';
+    return 'Quote shared — exact delivery schedule will appear here once Mr. Ehi confirms routing with our driver.';
   };
 
   return (
@@ -144,7 +147,7 @@ export function TrackBookingModal({
           role="dialog"
           aria-modal="true"
           aria-labelledby="track-booking-title"
-          className="fixed inset-0 z-[10000] flex items-center justify-center p-4 sm:p-6"
+          className="fixed inset-0 z-[10000] flex items-center justify-center p-3 sm:p-6"
         >
           {/* Animated Backdrop */}
           <motion.div
@@ -163,34 +166,48 @@ export function TrackBookingModal({
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: 12, scale: 0.985 }}
             transition={{ duration: 0.32, ease: [0.16, 1, 0.3, 1] }}
-            className="relative z-10 flex max-h-[92vh] w-full max-w-2xl flex-col overflow-hidden rounded-xl border border-[#1E1D1B]/20 bg-[#FAF7F2] shadow-2xl"
+            className="relative z-10 flex max-h-[92dvh] w-full max-w-2xl flex-col overflow-hidden rounded-xl border border-[#1E1D1B]/20 bg-[#FAF7F2] shadow-2xl"
           >
             {/* Obsidian Modal Header */}
-            <div className="flex items-start justify-between gap-4 border-b border-white/10 bg-[#181715] px-5 py-5 text-[#FAF7F2] sm:px-7">
+            <div className="flex items-start justify-between gap-3 border-b border-white/10 bg-[#181715] px-4 py-4 text-[#FAF7F2] sm:px-7 sm:py-5">
               <div>
                 <p className="text-[11px] font-semibold tracking-[0.18em] text-[#F08A6E] uppercase">
                   PartyPlus Rentals · Live Booking Lookup
                 </p>
                 <h2
                   id="track-booking-title"
-                  className="mt-1 font-serif text-2xl font-semibold text-[#FAF7F2]"
+                  className="mt-1 font-serif text-xl font-semibold text-[#FAF7F2] sm:text-2xl"
                 >
                   Track My Booking
                 </h2>
               </div>
 
-              <button
-                type="button"
-                onClick={onClose}
-                aria-label="Close track booking modal"
-                className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-md border border-white/20 text-[#FAF7F2] hover:bg-white/10 transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#E85A34]"
-              >
-                <X className="h-5 w-5" />
-              </button>
+              <div className="flex items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => {
+                    onClose();
+                    onGoHome();
+                  }}
+                  aria-label="Return to Home landing page"
+                  className="inline-flex h-10 items-center justify-center gap-1.5 rounded-md border border-white/20 px-3 text-xs font-medium text-[#FAF7F2] hover:bg-white/10 transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#E85A34]"
+                >
+                  <Home className="h-3.5 w-3.5 text-[#E85A34]" aria-hidden="true" />
+                  <span>Home</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={onClose}
+                  aria-label="Close track booking modal"
+                  className="inline-flex h-10 w-10 items-center justify-center rounded-md border border-white/20 text-[#FAF7F2] hover:bg-white/10 transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#E85A34]"
+                >
+                  <X className="h-5 w-5" />
+                </button>
+              </div>
             </div>
 
             {/* Scrollable Body */}
-            <div className="overflow-y-auto px-5 py-6 pb-10 sm:px-7 sm:py-7">
+            <div className="overflow-y-auto px-4 py-5 pb-10 sm:px-7 sm:py-7">
               <p className="text-sm leading-relaxed text-[#5C5852]">
                 Enter your booking reference code (for example,{' '}
                 <span className="font-mono font-semibold text-[#181715]">PP-MX7PGC9Y</span>) to
@@ -292,9 +309,9 @@ export function TrackBookingModal({
                           onClick={() => void performLookup(booking.id)}
                           aria-label="Refresh booking status"
                           title="Refresh status"
-                          className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-[#1E1D1B]/20 bg-white text-[#181715] hover:bg-[#FAF7F2] transition-colors cursor-pointer"
+                          className="inline-flex h-10 w-10 items-center justify-center rounded-md border border-[#1E1D1B]/20 bg-white text-[#181715] hover:bg-[#FAF7F2] transition-colors cursor-pointer"
                         >
-                          <RefreshCw className="h-3.5 w-3.5" />
+                          <RefreshCw className="h-4 w-4" />
                         </button>
                       </div>
                     </div>

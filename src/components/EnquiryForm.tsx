@@ -1,6 +1,7 @@
 import { useEffect, useId, useState, type FormEvent } from 'react';
 import {
   AlertCircle,
+  AlertTriangle,
   Check,
   CheckCircle2,
   Clock,
@@ -77,6 +78,38 @@ function isEventWithin48Hours(isoDate: string): boolean {
   return diffMs <= 48 * 60 * 60 * 1000 && diffMs >= -24 * 60 * 60 * 1000;
 }
 
+function getWeekendCutoffStatus(isoDate: string, notesText: string): {
+  isSaturday: boolean;
+  isFriday: boolean;
+  hasFridayNightKeywords: boolean;
+  isHighlighted: boolean;
+} {
+  let isSaturday = false;
+  let isFriday = false;
+
+  if (isoDate) {
+    const parts = isoDate.split('-').map(Number);
+    if (parts.length === 3 && !parts.some(Number.isNaN)) {
+      const dayOfWeek = new Date(parts[0], parts[1] - 1, parts[2]).getDay();
+      isFriday = dayOfWeek === 5;
+      isSaturday = dayOfWeek === 6;
+    }
+  }
+
+  const lowerNotes = notesText.toLowerCase();
+  const hasFridayNightKeywords =
+    lowerNotes.includes('friday night') ||
+    lowerNotes.includes('friday evening') ||
+    (lowerNotes.includes('friday') && lowerNotes.includes('night'));
+
+  return {
+    isSaturday,
+    isFriday,
+    hasFridayNightKeywords,
+    isHighlighted: isSaturday || isFriday || hasFridayNightKeywords,
+  };
+}
+
 async function forwardEnquiryToTelegram(submission: EnquirySubmission): Promise<boolean> {
   try {
     const response = await fetch('/api/enquiries/telegram', {
@@ -132,8 +165,9 @@ function buildEnquirySummaryText(submission: EnquirySubmission): string {
   const lines: string[] = [
     submission.isUrgent
       ? 'URGENT PARTYPLUS RENTALS ENQUIRY (EVENT WITHIN 48 HOURS)'
-      : 'PartyPlus Rentals — Booking Enquiry',
+      : 'PartyPlus Rentals — Item Request',
     '----------------------------------------',
+    `Reference Code: ${submission.id}`,
     `Priority: ${submission.isUrgent ? 'URGENT (Within 48 Hours)' : 'Standard Booking'}`,
     `Name: ${submission.fullName}`,
     `Phone / WhatsApp: ${submission.phone}`,
@@ -155,7 +189,7 @@ function buildEnquirySummaryText(submission: EnquirySubmission): string {
 
   lines.push(
     '',
-    'Logged for Mr. Ehi Osayande (Aduwawa, Benin City). Awaiting custom quote & manual delivery schedule confirmation through our dispatch team.'
+    'Logged for Mr. Ehi Osayande (Aduwawa, Benin City). Delivery times are never promised automatically—Ehi confirms with the driver.'
   );
 
   return lines.join('\n');
@@ -203,6 +237,7 @@ export function EnquiryForm({
   const [phone, setPhone] = useState('');
   const [email, setEmail] = useState('');
   const [eventDate, setEventDate] = useState('');
+  const [estimatedGuests, setEstimatedGuests] = useState('');
   const [deliveryArea, setDeliveryArea] = useState<DeliveryAreaOption | ''>(initialArea);
   const [equipment, setEquipment] = useState<EquipmentOption[]>(initialEquipment);
   const [notes, setNotes] = useState(initialNotes);
@@ -217,6 +252,7 @@ export function EnquiryForm({
 
   const autoUrgentByDate = isEventWithin48Hours(eventDate);
   const effectiveUrgent = isUrgent || autoUrgentByDate;
+  const weekendStatus = getWeekendCutoffStatus(eventDate, notes);
 
   const equipmentKey = initialEquipment.join('|');
 
@@ -298,7 +334,10 @@ export function EnquiryForm({
       return;
     }
 
+    const guestTag = estimatedGuests.trim() ? `Expected Guests: ~${estimatedGuests.trim()}\n` : '';
+    const combinedNotes = `${guestTag}${notes.trim()}`.trim();
     const referenceCode = generateReferenceCode();
+
     const newSubmission: EnquiryRecord = {
       id: referenceCode,
       submittedAt: new Date().toISOString(),
@@ -308,8 +347,8 @@ export function EnquiryForm({
       eventDate,
       deliveryArea: deliveryArea as DeliveryAreaOption,
       equipment,
-      equipmentDetailsText: formatEquipmentDetailsForDb(equipment, notes.trim()),
-      notes: notes.trim(),
+      equipmentDetailsText: formatEquipmentDetailsForDb(equipment, combinedNotes),
+      notes: combinedNotes,
       isUrgent: isUrgent || isEventWithin48Hours(eventDate),
       status: 'Pending Review',
       quoteAmountNgn: '',
@@ -337,6 +376,7 @@ export function EnquiryForm({
     setPhone('');
     setEmail('');
     setEventDate('');
+    setEstimatedGuests('');
     setDeliveryArea(initialArea);
     setEquipment(initialEquipment);
     setNotes(initialNotes);
@@ -435,9 +475,8 @@ export function EnquiryForm({
         {telegramStatus === 'forwarded' ? (
           <p className="mt-4 text-[15px] leading-[1.7] text-[#1E1D1B]">
             Thank you! Your booking enquiry has been saved and forwarded directly to Mr. Ehi
-            Osayande on Telegram. Because delivery times are confirmed directly through our
-            dispatch team, Mr. Ehi will reach out shortly with your exact quote and confirmed
-            delivery schedule.
+            Osayande on Telegram. Because delivery times are never promised automatically, Ehi
+            confirms with the driver before reaching out with your exact Naira quote and schedule.
           </p>
         ) : (
           <div className="mt-4 rounded-md border border-[#D9421E]/35 bg-white p-4 text-sm leading-relaxed text-[#1E1D1B]">
@@ -456,7 +495,7 @@ export function EnquiryForm({
                 type="button"
                 onClick={handleRetryTelegram}
                 disabled={retryingTelegram}
-                className="inline-flex min-h-[38px] items-center gap-1.5 rounded-md border border-[#181715] bg-white px-3.5 py-1.5 text-xs font-semibold text-[#181715] hover:bg-[#F4EFE8] disabled:opacity-60 transition-colors cursor-pointer"
+                className="inline-flex min-h-[42px] items-center gap-1.5 rounded-md border border-[#181715] bg-white px-3.5 py-1.5 text-xs font-semibold text-[#181715] hover:bg-[#F4EFE8] disabled:opacity-60 transition-colors cursor-pointer"
               >
                 <RefreshCw
                   className={`h-3.5 w-3.5 shrink-0 ${retryingTelegram ? 'animate-spin' : ''}`}
@@ -488,7 +527,7 @@ export function EnquiryForm({
               <button
                 type="button"
                 onClick={handleCopyReferenceCode}
-                className="inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-md border border-[#181715] bg-white px-3.5 py-2 text-xs font-semibold text-[#181715] hover:bg-[#F4EFE8] transition-colors whitespace-nowrap cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#D9421E]"
+                className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-md border border-[#181715] bg-white px-3.5 py-2 text-xs font-semibold text-[#181715] hover:bg-[#F4EFE8] transition-colors whitespace-nowrap cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#D9421E]"
               >
                 {copiedRef ? (
                   <>
@@ -507,7 +546,7 @@ export function EnquiryForm({
                 <button
                   type="button"
                   onClick={() => onTrackBooking(submitted.id)}
-                  className="inline-flex min-h-[40px] items-center justify-center rounded-md bg-[#181715] px-3.5 py-2 text-xs font-semibold text-[#FAF7F2] hover:bg-[#2B2825] transition-colors whitespace-nowrap cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#D9421E]"
+                  className="inline-flex min-h-[44px] items-center justify-center rounded-md bg-[#181715] px-3.5 py-2 text-xs font-semibold text-[#FAF7F2] hover:bg-[#2B2825] transition-colors whitespace-nowrap cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#D9421E]"
                 >
                   Track My Booking
                 </button>
@@ -516,25 +555,11 @@ export function EnquiryForm({
           </div>
 
           <p className="mt-2.5 text-xs leading-relaxed text-[#5C5852]">
-            Save this reference code and enter it in the{' '}
-            <span className="font-semibold text-[#181715]">Track My Booking</span> section at any
-            time to check Mr. Ehi&apos;s Naira (₦) quote and confirmed delivery status.
+            Save this reference code and enter it in{' '}
+            <span className="font-semibold text-[#181715]">Track My Booking</span> at any time to
+            check Mr. Ehi&apos;s Naira (₦) quote and confirmed delivery status.
           </p>
         </div>
-
-        {submitted.isUrgent && (
-          <div className="mt-4 rounded-md border border-[#D9421E]/35 bg-white p-4 text-sm leading-relaxed text-[#1E1D1B]">
-            <p className="font-semibold text-[#C43616]">
-              Priority Escalation (Event Within 48 Hours)
-            </p>
-            <p className="mt-1 text-[13px] leading-[1.65] text-[#5C5852]">
-              Your booking is flagged as{' '}
-              <span className="font-semibold text-[#181715]">Urgent 48H</span>. Even for urgent
-              orders, exact delivery hours are never automated and will only be confirmed after
-              direct driver coordination.
-            </p>
-          </div>
-        )}
 
         <dl className="mt-5 divide-y divide-[#1E1D1B]/12 border-y border-[#1E1D1B]/12 text-sm">
           <div className="grid grid-cols-1 gap-1 py-2.5 sm:grid-cols-3 sm:gap-4">
@@ -646,16 +671,16 @@ export function EnquiryForm({
           <button
             type="button"
             onClick={handleReset}
-            className="text-sm font-semibold text-[#181715] underline underline-offset-4 hover:text-[#C43616] transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#D9421E] rounded-xs"
+            className="min-h-[44px] text-sm font-semibold text-[#181715] underline underline-offset-4 hover:text-[#C43616] transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#D9421E] rounded-xs"
           >
-            Submit Another Enquiry
+            Submit Another Request
           </button>
 
           {onCloseModal && (
             <button
               type="button"
               onClick={onCloseModal}
-              className="inline-flex min-h-[42px] items-center justify-center rounded-md border border-[#1E1D1B]/25 bg-white px-5 py-2 text-sm font-semibold text-[#181715] hover:bg-[#FAF7F2] transition-colors duration-200 whitespace-nowrap cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#D9421E]"
+              className="inline-flex min-h-[44px] items-center justify-center rounded-md border border-[#1E1D1B]/25 bg-white px-5 py-2 text-sm font-semibold text-[#181715] hover:bg-[#FAF7F2] transition-colors duration-200 whitespace-nowrap cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#D9421E]"
             >
               Done
             </button>
@@ -667,6 +692,50 @@ export function EnquiryForm({
 
   return (
     <form onSubmit={handleSubmit} noValidate className={compact ? 'space-y-4' : 'space-y-5'}>
+      {/* Prominent Form-Only Warning Badge: Thursday Cutoff for Saturday Events & Friday-Night Caution */}
+      <div
+        role="note"
+        aria-label="Booking cutoff and driver confirmation notice"
+        className={`rounded-lg border p-4 transition-colors duration-200 ${
+          weekendStatus.isHighlighted
+            ? 'border-[#D9421E] bg-[#FDF1ED]'
+            : 'border-[#C8963E]/45 bg-[#FAF4E8]'
+        }`}
+      >
+        <div className="flex items-start gap-3">
+          <AlertTriangle
+            className={`mt-0.5 h-5 w-5 shrink-0 ${
+              weekendStatus.isHighlighted ? 'text-[#D9421E]' : 'text-[#9A6E22]'
+            }`}
+            aria-hidden="true"
+          />
+          <div className="min-w-0 flex-1">
+            <div className="flex flex-wrap items-center gap-2">
+              <span
+                className={`inline-flex items-center rounded-sm px-2 py-0.5 text-[11px] font-bold tracking-wide uppercase ${
+                  weekendStatus.isHighlighted
+                    ? 'bg-[#D9421E] text-[#FAF7F2]'
+                    : 'bg-[#181715] text-[#FAF7F2]'
+                }`}
+              >
+                {weekendStatus.isSaturday
+                  ? 'Warning: Saturday Cutoff Notice'
+                  : weekendStatus.isFriday || weekendStatus.hasFridayNightKeywords
+                    ? 'Warning: Friday-Night Request Caution'
+                    : 'Warning: Thursday Cutoff & Weekend Policy'}
+              </span>
+            </div>
+            <p className="mt-2 text-xs sm:text-[13px] leading-relaxed text-[#181715]">
+              <strong>Thursday Cutoff for Saturday Events:</strong> All Saturday bookings must be
+              submitted by <strong>Thursday</strong> so loading can be scheduled cleanly.{' '}
+              <strong>Friday-Night Requests:</strong> Late-Friday requests carry limited stock and
+              vehicle caution. Delivery times are never promised—Mr. Ehi confirms availability and
+              timing directly with the driver.
+            </p>
+          </div>
+        </div>
+      </div>
+
       {/* Urgent / Event Within 48 Hours Toggle */}
       <div
         className={`flex flex-col gap-3 rounded-lg border p-4 transition-colors duration-200 sm:flex-row sm:items-center sm:justify-between ${
@@ -709,7 +778,7 @@ export function EnquiryForm({
           aria-checked={effectiveUrgent}
           aria-labelledby={`${formId}-urgent-label`}
           onClick={handleToggleUrgent}
-          className={`relative inline-flex h-7 w-12 shrink-0 items-center rounded-full border transition-colors duration-200 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#181715] ${
+          className={`relative inline-flex h-8 w-14 shrink-0 items-center rounded-full border transition-colors duration-200 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#181715] ${
             effectiveUrgent
               ? 'border-[#C43616] bg-[#D9421E]'
               : 'border-[#1E1D1B]/20 bg-[#E5DDD2]'
@@ -717,8 +786,8 @@ export function EnquiryForm({
         >
           <span
             aria-hidden="true"
-            className={`inline-block h-5 w-5 rounded-full bg-white shadow-xs transition-transform duration-200 ${
-              effectiveUrgent ? 'translate-x-6' : 'translate-x-1'
+            className={`inline-block h-6 w-6 rounded-full bg-white shadow-xs transition-transform duration-200 ${
+              effectiveUrgent ? 'translate-x-7' : 'translate-x-1'
             }`}
           />
         </button>
@@ -774,6 +843,7 @@ export function EnquiryForm({
             id={`${formId}-phone`}
             name="phone"
             type="tel"
+            inputMode="tel"
             required
             autoComplete="tel"
             placeholder="e.g. 0803 000 0000"
@@ -802,14 +872,13 @@ export function EnquiryForm({
         </div>
       </div>
 
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
         <div>
           <label
             htmlFor={`${formId}-email`}
             className="block text-sm font-semibold text-[#1E1D1B]"
           >
-            Email Address{' '}
-            <span className="text-xs font-normal text-[#5C5852]">(optional)</span>
+            Email <span className="text-xs font-normal text-[#5C5852]">(optional)</span>
           </label>
           <input
             id={`${formId}-email`}
@@ -876,6 +945,27 @@ export function EnquiryForm({
               <span>{errors.eventDate}</span>
             </p>
           )}
+        </div>
+
+        <div>
+          <label
+            htmlFor={`${formId}-guests`}
+            className="block text-sm font-semibold text-[#1E1D1B]"
+          >
+            Guest Count <span className="text-xs font-normal text-[#5C5852]">(approx.)</span>
+          </label>
+          <input
+            id={`${formId}-guests`}
+            name="estimatedGuests"
+            type="number"
+            inputMode="numeric"
+            min={10}
+            max={5000}
+            placeholder="e.g. 200"
+            value={estimatedGuests}
+            onChange={(e) => setEstimatedGuests(e.target.value.replace(/[^\d]/g, ''))}
+            className="mt-1.5 block min-h-[46px] w-full rounded-md border border-[#1E1D1B]/20 bg-white px-3.5 py-2.5 text-sm tabular-nums text-[#1E1D1B] placeholder:text-[#5C5852]/60 focus:border-[#181715] focus:outline-none focus:ring-2 focus:ring-[#D9421E]/25"
+          />
         </div>
       </div>
 
@@ -977,7 +1067,7 @@ export function EnquiryForm({
           id={`${formId}-notes`}
           name="notes"
           rows={compact ? 4 : 5}
-          placeholder="Example: 150 Chiavari chairs, 4 canopies, 15 round tables, 1 soundproof generator. Please also note any urgent requests or venue access instructions."
+          placeholder="Example: 150 Chiavari chairs, 4 canopies, 15 round tables, 1 soundproof generator. Include street landmarks or compound instructions."
           value={notes}
           onChange={(e) => setNotes(e.target.value)}
           className="mt-1.5 block w-full rounded-md border border-[#1E1D1B]/20 bg-white px-3.5 py-2.5 text-sm leading-relaxed text-[#1E1D1B] placeholder:text-[#5C5852]/60 focus:border-[#181715] focus:outline-none focus:ring-2 focus:ring-[#D9421E]/25"
@@ -993,17 +1083,17 @@ export function EnquiryForm({
           {submitting ? (
             <>
               <Loader2 className="h-4 w-4 animate-spin shrink-0" aria-hidden="true" />
-              <span>Forwarding Enquiry to Mr. Ehi…</span>
+              <span>Forwarding Request to Mr. Ehi…</span>
             </>
           ) : effectiveUrgent ? (
-            'Submit Urgent Booking Enquiry'
+            'Submit Urgent Item Request'
           ) : (
-            'Submit Booking Enquiry'
+            'Submit Item Request'
           )}
         </button>
         <p className="mt-3 text-xs leading-relaxed text-[#5C5852]">
-          Reviewed directly by Mr. Ehi Osayande. Delivery timing is confirmed personally through
-          driver coordination—never automated time promises.
+          Reviewed directly by Mr. Ehi Osayande. Delivery times are never promised—Ehi confirms
+          availability and exact delivery scheduling with the driver.
         </p>
       </div>
     </form>

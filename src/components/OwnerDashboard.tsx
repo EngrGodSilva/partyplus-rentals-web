@@ -1,12 +1,13 @@
 import { useEffect, useMemo, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import {
-  ArrowLeft,
   Check,
   CheckCircle2,
+  ClipboardCheck,
   Clock,
   Download,
   FileText,
+  Home,
   Loader2,
   Lock,
   MapPin,
@@ -28,6 +29,7 @@ import {
   exportEnquiriesToCsv,
   formatNaira,
   formatShortDate,
+  getDefaultVerifiedCount,
   type EnquiryRecord,
   type InventoryItem,
   type OrderStatus,
@@ -39,6 +41,7 @@ interface OwnerDashboardProps {
   enquiries: EnquiryRecord[];
   inventory: InventoryItem[];
   isLoadingBookings?: boolean;
+  syncSource?: 'supabase' | 'local';
   syncError?: string;
   onRefreshBookings?: () => Promise<void> | void;
   onUpdateEnquiry: (updated: EnquiryRecord) => Promise<void> | void;
@@ -109,6 +112,8 @@ function BookingCardEditor({ record, onSave, onOpenDrawer }: BookingCardEditorPr
   const [saving, setSaving] = useState(false);
   const [savedFeedback, setSavedFeedback] = useState(false);
 
+  const vc = record.verifiedCount ?? getDefaultVerifiedCount();
+
   useEffect(() => {
     setQuoteAmountNgn(record.quoteAmountNgn);
     setStatus(record.status);
@@ -141,12 +146,12 @@ function BookingCardEditor({ record, onSave, onOpenDrawer }: BookingCardEditorPr
 
   return (
     <article
-      className={`p-5 sm:p-6 transition-colors ${
+      className={`p-4 sm:p-6 transition-colors ${
         record.isUrgent && status !== 'Completed' ? 'bg-[#FDF1ED]/45' : 'bg-white'
       }`}
     >
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12 lg:gap-8">
-        {/* Left Column: Customer, Event & Requested Equipment */}
+        {/* Left Column: Customer, Event, Requested Equipment & Verified Count Status */}
         <div className="space-y-3.5 lg:col-span-5">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="rounded-sm bg-[#F4EFE8] px-2.5 py-1 font-mono text-xs font-bold tracking-wider text-[#181715] tabular-nums">
@@ -178,7 +183,7 @@ function BookingCardEditor({ record, onSave, onOpenDrawer }: BookingCardEditorPr
               </span>
             </div>
             <p className="mt-1 text-xs font-semibold text-[#181715] tabular-nums">
-              Event Date: {formatShortDate(record.eventDate)}
+              Event Date: {formatShortDate(record.eventDate)} · Driver: {vc.driverAssigned || 'Musa'}
             </p>
           </div>
 
@@ -195,6 +200,22 @@ function BookingCardEditor({ record, onSave, onOpenDrawer }: BookingCardEditorPr
               <p className="mt-2 whitespace-pre-line border-t border-[#1E1D1B]/10 pt-2 leading-relaxed text-[#5C5852]">
                 {record.notes}
               </p>
+            )}
+          </div>
+
+          {/* Verified Count Summary */}
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[#E5DDD2] bg-[#F4EFE8] px-3.5 py-2.5 text-xs text-[#181715]">
+            <div className="flex items-center gap-1.5 font-medium">
+              <ClipboardCheck className="h-3.5 w-3.5 shrink-0 text-[#D9421E]" aria-hidden="true" />
+              <span>
+                Verified Count: Out {vc.deliveryVerified ? '✓' : 'Pending'} · Return{' '}
+                {vc.returnVerified ? '✓' : 'Pending'}
+              </span>
+            </div>
+            {(vc.missingItemsCount > 0 || vc.damagedItemsCount > 0) && (
+              <span className="font-semibold text-[#C43616] tabular-nums">
+                Missing: {vc.missingItemsCount} · Damaged: {vc.damagedItemsCount}
+              </span>
             )}
           </div>
         </div>
@@ -270,7 +291,7 @@ function BookingCardEditor({ record, onSave, onOpenDrawer }: BookingCardEditorPr
             <textarea
               id={`note-${record.id}`}
               rows={2}
-              placeholder="Share itemized Naira notes or confirmed delivery window after checking with dispatch driver..."
+              placeholder="Share itemized Naira notes or confirmed delivery window after checking with driver Musa..."
               value={dispatchNotes}
               onChange={(e) => setDispatchNotes(e.target.value)}
               className="mt-1.5 block w-full rounded-md border border-[#1E1D1B]/20 bg-white px-3 py-2 text-sm leading-relaxed text-[#1E1D1B] placeholder:text-[#5C5852]/55 focus:border-[#181715] focus:outline-none focus:ring-2 focus:ring-[#D9421E]/25"
@@ -321,7 +342,7 @@ function BookingCardEditor({ record, onSave, onOpenDrawer }: BookingCardEditorPr
               className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-md border border-[#1E1D1B]/20 bg-white px-3.5 py-2 text-xs font-semibold text-[#181715] hover:border-[#181715] hover:bg-[#F4EFE8] transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#D9421E]"
             >
               <SlidersHorizontal className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-              <span>Details</span>
+              <span>Verified Count &amp; Details</span>
             </button>
           </div>
         </div>
@@ -334,6 +355,7 @@ export function OwnerDashboard({
   enquiries,
   inventory,
   isLoadingBookings = false,
+  syncSource = 'local',
   syncError = '',
   onRefreshBookings,
   onUpdateEnquiry,
@@ -406,15 +428,15 @@ export function OwnerDashboard({
   };
 
   return (
-    <div className="min-h-screen bg-[#FAF7F2] text-[#1E1D1B]">
+    <div className="min-h-screen overflow-x-hidden bg-[#FAF7F2] text-[#1E1D1B]">
       {/* Obsidian Top Bar */}
       <header className="sticky top-0 z-30 border-b border-white/10 bg-[#181715] text-[#FAF7F2] shadow-xs">
-        <div className="mx-auto flex min-h-[72px] max-w-7xl flex-wrap items-center justify-between gap-4 px-4 py-3 sm:px-6 lg:px-8">
+        <div className="mx-auto flex min-h-[72px] max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6 lg:px-8">
           <div className="flex items-center gap-4 min-w-0">
             <button
               type="button"
               onClick={onReturnToWebsite}
-              aria-label="Return to PartyPlus Rentals public website"
+              aria-label="Return to PartyPlus Rentals Home"
               className="rounded-xs text-left focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#E85A34] cursor-pointer"
             >
               <BrandMark tone="light" showSubtitle={false} />
@@ -428,18 +450,18 @@ export function OwnerDashboard({
                 OWNER OPERATIONS DASHBOARD
               </p>
               <p className="truncate text-xs text-[#FAF7F2]/70">
-                Mr. Ehi Osayande · Aduwawa Hub, Benin City
+                Mr. Ehi Osayande · Driver Musa Dispatch · Aduwawa, Benin City
               </p>
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
             {onRefreshBookings && (
               <button
                 type="button"
                 onClick={() => void onRefreshBookings()}
                 disabled={isLoadingBookings}
-                className="inline-flex min-h-[40px] items-center justify-center gap-2 rounded-md border border-white/25 px-3.5 py-2 text-xs sm:text-sm font-medium text-[#FAF7F2] hover:bg-white/10 disabled:opacity-65 transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#E85A34]"
+                className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-md border border-white/25 px-3 py-2 text-xs sm:text-sm font-medium text-[#FAF7F2] hover:bg-white/10 disabled:opacity-65 transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#E85A34]"
               >
                 <RefreshCw
                   className={`h-4 w-4 shrink-0 ${isLoadingBookings ? 'animate-spin' : ''}`}
@@ -452,7 +474,7 @@ export function OwnerDashboard({
             <button
               type="button"
               onClick={handleExportCsv}
-              className="inline-flex min-h-[40px] items-center justify-center gap-2 rounded-md bg-[#D9421E] px-4 py-2 text-xs sm:text-sm font-semibold text-[#FAF7F2] hover:bg-[#C43616] transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FAF7F2]"
+              className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-md bg-[#D9421E] px-3.5 py-2 text-xs sm:text-sm font-semibold text-[#FAF7F2] hover:bg-[#C43616] transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FAF7F2]"
             >
               {exportedFeedback ? (
                 <>
@@ -470,17 +492,17 @@ export function OwnerDashboard({
             <button
               type="button"
               onClick={onReturnToWebsite}
-              className="inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-md border border-white/25 px-3.5 py-2 text-xs sm:text-sm font-medium text-[#FAF7F2] hover:bg-white/10 transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#E85A34]"
+              className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-md border border-white/25 px-3.5 py-2 text-xs sm:text-sm font-medium text-[#FAF7F2] hover:bg-white/10 transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#E85A34]"
             >
-              <ArrowLeft className="h-4 w-4 shrink-0" aria-hidden="true" />
-              <span>Public Site</span>
+              <Home className="h-4 w-4 shrink-0 text-[#E85A34]" aria-hidden="true" />
+              <span>Home</span>
             </button>
 
             <button
               type="button"
               onClick={onLockPortal}
               aria-label="Lock Owner Portal"
-              className="inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-md border border-white/20 px-3 py-2 text-xs sm:text-sm font-medium text-[#FAF7F2]/85 hover:bg-white/10 hover:text-[#FAF7F2] transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#E85A34]"
+              className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-md border border-white/20 px-3 py-2 text-xs sm:text-sm font-medium text-[#FAF7F2]/85 hover:bg-white/10 hover:text-[#FAF7F2] transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#E85A34]"
             >
               <Lock className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
               <span className="hidden sm:inline">Lock</span>
@@ -490,16 +512,18 @@ export function OwnerDashboard({
       </header>
 
       <main className="mx-auto max-w-7xl space-y-8 px-4 py-8 pb-28 sm:px-6 lg:px-8 lg:py-10">
-        {syncError && (
+        {(syncError || syncSource === 'local') && (
           <div className="rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 text-xs text-amber-900">
-            Using browser backup storage because cloud sync encountered an issue ({syncError}).
+            {syncError
+              ? `Using browser backup storage because cloud sync encountered an issue (${syncError}).`
+              : 'Cloud sync is not connected in this environment—showing local browser backup records.'}
           </div>
         )}
 
-        {/* Zone 1: Top 4 Essential KPI Cards — Spacious & Uncluttered */}
+        {/* Zone 1: Top 4 Essential KPI Cards */}
         <section aria-label="Operations summary metrics">
           <div className="grid grid-cols-2 gap-4 lg:grid-cols-4 lg:gap-6">
-            <div className="rounded-xl border border-[#1E1D1B]/12 bg-white p-6">
+            <div className="rounded-xl border border-[#1E1D1B]/12 bg-white p-5 sm:p-6">
               <p className="text-xs font-semibold tracking-[0.14em] text-[#5C5852] uppercase">
                 Total Enquiries
               </p>
@@ -508,7 +532,7 @@ export function OwnerDashboard({
               </p>
             </div>
 
-            <div className="rounded-xl border border-[#1E1D1B]/12 bg-white p-6">
+            <div className="rounded-xl border border-[#1E1D1B]/12 bg-white p-5 sm:p-6">
               <p className="text-xs font-semibold tracking-[0.14em] text-[#5C5852] uppercase">
                 Pending Quotes
               </p>
@@ -517,7 +541,7 @@ export function OwnerDashboard({
               </p>
             </div>
 
-            <div className="rounded-xl border border-[#E5DDD2] bg-[#F4EFE8] p-6">
+            <div className="rounded-xl border border-[#E5DDD2] bg-[#F4EFE8] p-5 sm:p-6">
               <p className="text-xs font-semibold tracking-[0.14em] text-[#181715] uppercase">
                 Confirmed Bookings
               </p>
@@ -527,7 +551,7 @@ export function OwnerDashboard({
             </div>
 
             <div
-              className={`rounded-xl border p-6 ${
+              className={`rounded-xl border p-5 sm:p-6 ${
                 kpis.urgentRequests > 0
                   ? 'border-[#D9421E]/40 bg-[#FDF1ED]'
                   : 'border-[#1E1D1B]/12 bg-white'
@@ -555,7 +579,7 @@ export function OwnerDashboard({
               role="tab"
               aria-selected={activeTab === 'enquiries'}
               onClick={() => setActiveTab('enquiries')}
-              className={`min-h-[40px] rounded-md px-4 py-2 text-sm font-semibold transition-colors whitespace-nowrap cursor-pointer ${
+              className={`min-h-[44px] rounded-md px-4 py-2 text-sm font-semibold transition-colors whitespace-nowrap cursor-pointer ${
                 activeTab === 'enquiries'
                   ? 'bg-[#181715] text-[#FAF7F2]'
                   : 'text-[#5C5852] hover:text-[#181715]'
@@ -568,7 +592,7 @@ export function OwnerDashboard({
               role="tab"
               aria-selected={activeTab === 'stock'}
               onClick={() => setActiveTab('stock')}
-              className={`inline-flex min-h-[40px] items-center gap-1.5 rounded-md px-4 py-2 text-sm font-semibold transition-colors whitespace-nowrap cursor-pointer ${
+              className={`inline-flex min-h-[44px] items-center gap-1.5 rounded-md px-4 py-2 text-sm font-semibold transition-colors whitespace-nowrap cursor-pointer ${
                 activeTab === 'stock'
                   ? 'bg-[#181715] text-[#FAF7F2]'
                   : 'text-[#5C5852] hover:text-[#181715]'
@@ -585,7 +609,7 @@ export function OwnerDashboard({
           </div>
 
           <p className="text-xs text-[#5C5852]">
-            Delivery schedules are confirmed manually via driver coordination—never automated.
+            Delivery schedules are confirmed manually with driver Musa—never automated.
           </p>
         </div>
 
@@ -602,7 +626,7 @@ export function OwnerDashboard({
               className="overflow-hidden rounded-xl border border-[#1E1D1B]/12 bg-white"
             >
               {/* Clean Search & Filter Bar */}
-              <div className="space-y-4 border-b border-[#1E1D1B]/10 bg-[#FAF7F2]/70 px-5 py-5 sm:px-6">
+              <div className="space-y-4 border-b border-[#1E1D1B]/10 bg-[#FAF7F2]/70 px-4 py-5 sm:px-6">
                 <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                   <h1
                     id="dispatch-table-heading"
@@ -623,7 +647,7 @@ export function OwnerDashboard({
                         onChange={(e) => setSearchQuery(e.target.value)}
                         placeholder="Search ref code, client, area…"
                         aria-label="Search enquiries"
-                        className="min-h-[42px] w-full rounded-md border border-[#1E1D1B]/18 bg-white py-2 pl-9 pr-3.5 text-sm text-[#1E1D1B] placeholder:text-[#5C5852]/65 focus:border-[#181715] focus:outline-none focus:ring-2 focus:ring-[#D9421E]/25"
+                        className="min-h-[44px] w-full rounded-md border border-[#1E1D1B]/18 bg-white py-2 pl-9 pr-3.5 text-sm text-[#1E1D1B] placeholder:text-[#5C5852]/65 focus:border-[#181715] focus:outline-none focus:ring-2 focus:ring-[#D9421E]/25"
                       />
                     </div>
 
@@ -632,7 +656,7 @@ export function OwnerDashboard({
                         type="button"
                         onClick={() => void onRefreshBookings()}
                         disabled={isLoadingBookings}
-                        className="inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-md border border-[#1E1D1B]/20 bg-white px-3.5 py-2 text-xs font-semibold text-[#181715] hover:border-[#181715] hover:bg-[#F4EFE8] disabled:opacity-65 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                        className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-md border border-[#1E1D1B]/20 bg-white px-3.5 py-2 text-xs font-semibold text-[#181715] hover:border-[#181715] hover:bg-[#F4EFE8] disabled:opacity-65 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
                       >
                         <RefreshCw
                           className={`h-3.5 w-3.5 shrink-0 ${
@@ -659,7 +683,7 @@ export function OwnerDashboard({
                         type="button"
                         aria-pressed={isActive}
                         onClick={() => setActiveFilter(tab.id)}
-                        className={`min-h-[36px] rounded-full border px-3.5 py-1 text-xs font-semibold transition-colors duration-200 whitespace-nowrap cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#D9421E] ${
+                        className={`min-h-[38px] rounded-full border px-3.5 py-1 text-xs font-semibold transition-colors duration-200 whitespace-nowrap cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#D9421E] ${
                           isActive
                             ? 'border-[#181715] bg-[#181715] text-[#FAF7F2]'
                             : 'border-[#1E1D1B]/14 bg-white text-[#5C5852] hover:border-[#181715]/45 hover:text-[#181715]'
@@ -696,7 +720,7 @@ export function OwnerDashboard({
                       setSearchQuery('');
                       setActiveFilter('All');
                     }}
-                    className="mt-5 inline-flex min-h-[42px] items-center justify-center rounded-md border border-[#181715] bg-white px-4 py-2 text-xs font-semibold text-[#181715] hover:bg-[#F4EFE8] transition-colors cursor-pointer"
+                    className="mt-5 inline-flex min-h-[44px] items-center justify-center rounded-md border border-[#181715] bg-white px-4 py-2 text-xs font-semibold text-[#181715] hover:bg-[#F4EFE8] transition-colors cursor-pointer"
                   >
                     Reset Filters
                   </button>
@@ -724,7 +748,7 @@ export function OwnerDashboard({
               aria-labelledby="inventory-tracker-heading"
               className="overflow-hidden rounded-xl border border-[#1E1D1B]/12 bg-white"
             >
-              <div className="flex flex-col gap-3 border-b border-[#1E1D1B]/10 bg-[#FAF7F2]/70 px-5 py-5 sm:flex-row sm:items-center sm:justify-between sm:px-6">
+              <div className="flex flex-col gap-3 border-b border-[#1E1D1B]/10 bg-[#FAF7F2]/70 px-4 py-5 sm:flex-row sm:items-center sm:justify-between sm:px-6">
                 <div>
                   <h2
                     id="inventory-tracker-heading"
@@ -740,7 +764,7 @@ export function OwnerDashboard({
                 <button
                   type="button"
                   onClick={onResetInventory}
-                  className="inline-flex min-h-[38px] w-fit items-center gap-1.5 rounded-md border border-[#1E1D1B]/20 bg-white px-3.5 py-1.5 text-xs font-semibold text-[#181715] hover:border-[#181715] transition-colors whitespace-nowrap cursor-pointer"
+                  className="inline-flex min-h-[42px] w-fit items-center gap-1.5 rounded-md border border-[#1E1D1B]/20 bg-white px-3.5 py-1.5 text-xs font-semibold text-[#181715] hover:border-[#181715] transition-colors whitespace-nowrap cursor-pointer"
                 >
                   <RotateCcw className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                   <span>Reset Stock Counts</span>
@@ -808,13 +832,13 @@ export function OwnerDashboard({
                             {item.allocated.toLocaleString()}
                           </strong>
                         </span>
-                        <div className="inline-flex items-center gap-1">
+                        <div className="inline-flex items-center gap-1.5">
                           <button
                             type="button"
                             onClick={() => onAdjustInventory(item.id, -item.step)}
                             disabled={item.allocated <= 0}
                             aria-label={`Release ${item.step} ${item.name}`}
-                            className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-[#1E1D1B]/20 bg-[#FAF7F2] text-[#181715] hover:bg-[#F4EFE8] disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
+                            className="inline-flex h-10 w-10 items-center justify-center rounded-md border border-[#1E1D1B]/20 bg-[#FAF7F2] text-[#181715] hover:bg-[#F4EFE8] disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
                           >
                             <Minus className="h-3.5 w-3.5" />
                           </button>
@@ -823,7 +847,7 @@ export function OwnerDashboard({
                             onClick={() => onAdjustInventory(item.id, item.step)}
                             disabled={item.allocated >= item.totalStock}
                             aria-label={`Allocate ${item.step} ${item.name}`}
-                            className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-[#1E1D1B]/20 bg-[#FAF7F2] text-[#181715] hover:bg-[#F4EFE8] disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
+                            className="inline-flex h-10 w-10 items-center justify-center rounded-md border border-[#1E1D1B]/20 bg-[#FAF7F2] text-[#181715] hover:bg-[#F4EFE8] disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
                           >
                             <Plus className="h-3.5 w-3.5" />
                           </button>
@@ -838,10 +862,11 @@ export function OwnerDashboard({
         </AnimatePresence>
       </main>
 
-      {/* Zone 3: Slide-Over Order Management Drawer */}
+      {/* Zone 3: Slide-Over Order Management & Verified Count Drawer */}
       <DispatchDrawer
         record={selectedRecord}
         onClose={() => setSelectedId(null)}
+        onGoHome={onReturnToWebsite}
         onSave={onUpdateEnquiry}
       />
     </div>

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import { Clock, X } from 'lucide-react';
+import { Clock, Home, X } from 'lucide-react';
 import type { DeliveryAreaOption, EquipmentOption } from '../data/partyplus';
 import type { EnquiryRecord } from '../data/dashboardStore';
 import { EnquiryForm } from './EnquiryForm';
@@ -8,6 +8,7 @@ import { EnquiryForm } from './EnquiryForm';
 interface EnquiryModalProps {
   isOpen: boolean;
   onClose: () => void;
+  onGoHome: () => void;
   preselectedEquipment: EquipmentOption[];
   preselectedArea: DeliveryAreaOption | '';
   prefilledNotes: string;
@@ -19,6 +20,7 @@ interface EnquiryModalProps {
 export function EnquiryModal({
   isOpen,
   onClose,
+  onGoHome,
   preselectedEquipment,
   preselectedArea,
   prefilledNotes,
@@ -54,7 +56,7 @@ export function EnquiryModal({
           role="dialog"
           aria-modal="true"
           aria-labelledby="enquiry-modal-title"
-          className="fixed inset-0 z-[10000] flex items-center justify-center p-4 sm:p-6"
+          className="fixed inset-0 z-[10000] flex items-center justify-center p-3 sm:p-6"
         >
           {/* Animated Backdrop */}
           <motion.div
@@ -73,16 +75,16 @@ export function EnquiryModal({
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: 12, scale: 0.985 }}
             transition={{ duration: 0.32, ease: [0.16, 1, 0.3, 1] }}
-            className={`relative z-10 flex max-h-[92vh] w-full max-w-2xl flex-col overflow-hidden rounded-xl border bg-[#FAF7F2] shadow-2xl transition-colors duration-200 ${
+            className={`relative z-10 flex max-h-[92dvh] w-full max-w-2xl flex-col overflow-hidden rounded-xl border bg-[#FAF7F2] shadow-2xl transition-colors duration-200 ${
               isUrgentActive
                 ? 'border-[#D9421E] ring-2 ring-[#D9421E]/25'
                 : 'border-[#1E1D1B]/20'
             }`}
           >
             {/* Obsidian Modal Header */}
-            <div className="flex items-start justify-between gap-4 border-b border-white/10 bg-[#181715] px-5 py-5 text-[#FAF7F2] sm:px-7">
-              <div>
-                <div className="flex flex-wrap items-center gap-2.5">
+            <div className="flex items-start justify-between gap-3 border-b border-white/10 bg-[#181715] px-4 py-4 text-[#FAF7F2] sm:px-7 sm:py-5">
+              <div className="min-w-0">
+                <div className="flex flex-wrap items-center gap-2">
                   <p className="text-[11px] font-semibold tracking-[0.18em] text-[#F08A6E] uppercase">
                     PartyPlus Rentals · Aduwawa, Benin City
                   </p>
@@ -95,24 +97,38 @@ export function EnquiryModal({
                 </div>
                 <h2
                   id="enquiry-modal-title"
-                  className="mt-1 font-serif text-2xl font-semibold text-[#FAF7F2]"
+                  className="mt-1 font-serif text-xl font-semibold text-[#FAF7F2] sm:text-2xl"
                 >
-                  Request an Event Equipment Quote
+                  Item-Request &amp; Booking Form
                 </h2>
               </div>
 
-              <button
-                type="button"
-                onClick={onClose}
-                aria-label="Close booking enquiry modal"
-                className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-md border border-white/20 text-[#FAF7F2] hover:bg-white/10 transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#E85A34]"
-              >
-                <X className="h-5 w-5" />
-              </button>
+              <div className="flex items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => {
+                    onClose();
+                    onGoHome();
+                  }}
+                  aria-label="Return to Home landing page"
+                  className="inline-flex h-10 items-center justify-center gap-1.5 rounded-md border border-white/20 px-3 text-xs font-medium text-[#FAF7F2] hover:bg-white/10 transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#E85A34]"
+                >
+                  <Home className="h-3.5 w-3.5 text-[#E85A34]" aria-hidden="true" />
+                  <span>Home</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={onClose}
+                  aria-label="Close booking enquiry modal"
+                  className="inline-flex h-10 w-10 items-center justify-center rounded-md border border-white/20 text-[#FAF7F2] hover:bg-white/10 transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#E85A34]"
+                >
+                  <X className="h-5 w-5" />
+                </button>
+              </div>
             </div>
 
             {/* Scrollable Modal Body */}
-            <div className="overflow-y-auto px-5 py-6 pb-12 sm:px-7 sm:py-7">
+            <div className="overflow-y-auto px-4 py-5 pb-12 sm:px-7 sm:py-7">
               <EnquiryForm
                 initialEquipment={preselectedEquipment}
                 initialArea={preselectedArea}
